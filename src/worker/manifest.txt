@@ -1,0 +1,6 @@
+# Worker に入れる部品（src/ からの道）。紙の計算は画面と同じファイルをそのまま使う
+worker/00_prelude.js
+parts/03_paper.js
+parts/03b_paper_more.js
+parts/03c_paper_royal.js
+worker/99_main.js

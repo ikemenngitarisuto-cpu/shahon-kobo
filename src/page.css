@@ -1,0 +1,479 @@
+/* =========================================================
+   紙面の CSS
+   ここに書いたものだけが画像の書き出しに使われます。
+   書き出し時に SVG の CDATA へ写すため、CDATA の終わりの記号だけは使えません。
+   ========================================================= */
+@property --bfs{ syntax:"<length>"; inherits:true; initial-value:16px; }
+
+.book{
+  position:relative; transform-origin:0 0; isolation:isolate;
+  --W:620px; --H:877px; --mx:64px; --mt:64px; --mb:70px; --gap:40px;
+  --cols:1; --colgap:1.8em; --colrule:none;
+  --fs:17px; --lh:2.05; --ls:.04em; --pgap:.35em;
+  --indent:calc(1em + var(--ls));
+  --fjp:"Yu Mincho",serif; --flt:"Palatino Linotype",serif; --fh:var(--fjp);
+  --ink:#3a2c1c; --ink-soft:rgba(58,44,28,.72); --rubric:#7a2b22; --rubric-soft:rgba(122,43,34,.45);
+  --accent:#8a6b3a; --frame:#8a6b3a; --frame-soft:rgba(138,107,58,.16); --paper-c:#e7dab9; --caret:#7a2b22;
+  --h2mark:""; --bullet:"\25C6\2002";
+  --gold-c:#b8923a; --gold:linear-gradient(170deg,#f3dc8f 0%,#c99a3b 38%,#8a5f1c 62%,#e7c46a 100%);
+  --glow:rgba(180,140,255,.55); --glow-soft:rgba(180,140,255,.22);
+  --gutter:0; --wear:0;
+  --tw:calc(var(--W) - 2 * var(--mx));
+  --th:calc(var(--H) - var(--mt) - var(--mb));
+  --rgap:calc(var(--mt) + var(--mb) + var(--gap));
+  width:var(--W); color:var(--ink);
+}
+
+/* ---------- 紙 ---------- */
+.sheet{
+  position:absolute; left:0; width:var(--W); height:var(--H);
+  background-color:var(--paper-c); overflow:hidden;
+}
+.book.edge-clean .sheet{box-shadow:0 1px 2px rgba(0,0,0,.35), 0 18px 42px rgba(0,0,0,.48);}
+.book.edge-shaped .sheet{background-color:transparent;}
+.book.printing .sheet{box-shadow:none;}
+.pg-paper{position:absolute; left:0; top:0; width:100%; height:100%;
+  background-image:var(--paper-0); background-size:100% 100%; background-repeat:no-repeat;}
+.sheet.v1 .pg-paper{background-image:var(--paper-1);}
+.sheet.v2 .pg-paper{background-image:var(--paper-2);}
+.sheet.fx .pg-paper{transform:scaleX(-1);}
+.pg-frame{position:absolute; left:0; top:0; width:100%; height:100%; pointer-events:none;
+  background-image:var(--frame-url); background-size:100% 100%; background-repeat:no-repeat;}
+/* 頭書きと脚（枠から分けた層）。出す丁は本のクラスで決める */
+.pg-hd, .pg-ft{position:absolute; left:0; top:0; width:100%; height:100%; pointer-events:none; background-size:100% 100%; background-repeat:no-repeat;}
+.pg-hd{background-image:var(--head-url, none);}
+.pg-ft{background-image:var(--foot-url, none);}
+.book.hd-none .pg-hd, .book.hd-first .sheet:not(.pg-first) > .pg-hd{background-image:none;}
+.book.hd-first.hd-cont .sheet:not(.pg-first) > .pg-hd{background-image:var(--headc-url, none);}
+.book.ft-none .pg-ft, .book.ft-last .sheet:not(.pg-last) > .pg-ft{background-image:none;}
+.book.fr-first .sheet:not(.pg-first) > .pg-frame, .book.fr-notfirst .sheet.pg-first > .pg-frame{display:none;}
+/* 頭書きと脚の高さだけ、本文の初めと終わりを空ける（組版のたびに作る詰め物。原稿には入らない） */
+/* 詰め物：1 丁目の頭書き・最後の丁の脚の分。要らないときは置かない
+   （段をまたぐ塊があると、その前の段の長さがそろえられてしまい、v3.2 と組みが変わるため） */
+.flow::before{content:""; display:none; height:var(--head-sp, 0px); column-span:all; pointer-events:none;}
+.flow::after{content:""; display:none; height:var(--foot-sp, 0px); column-span:all; break-inside:avoid; pointer-events:none;}
+.book.hsp .flow::before, .book.fsp .flow::after{display:block;}
+.book.vert .flow::before, .book.vert .flow::after{display:none;}
+
+.pg-folio{
+  position:absolute; left:var(--mx); right:var(--mx); bottom:calc(var(--mb) * .6 - .5em);
+  text-align:center; font-family:var(--flt); font-size:12px; line-height:1; letter-spacing:.3em;
+  color:var(--frame); white-space:nowrap;
+}
+.book.fo-top .pg-folio, .book.fo-topouter .pg-folio{bottom:auto; top:calc(var(--mt) * .6 - .5em);}
+.book.fo-outer .sheet.side-r .pg-folio, .book.fo-topouter .sheet.side-r .pg-folio{text-align:right; letter-spacing:.18em;}
+.book.fo-outer .sheet.side-l .pg-folio, .book.fo-topouter .sheet.side-l .pg-folio{text-align:left; letter-spacing:.18em;}
+.book.fo-none .pg-folio{display:none;}
+.pg-head{
+  position:absolute; left:calc(var(--mx) + 3em); right:calc(var(--mx) + 3em); top:calc(var(--mt) * .6 - .5em);
+  text-align:center; font-family:var(--fh); font-size:10.5px; line-height:1; letter-spacing:.28em;
+  color:var(--frame); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+}
+.book.fo-top .pg-head{top:auto; bottom:calc(var(--mb) * .6 - .5em);}
+.pg-head:empty{display:none;}
+
+/* 版面の目安（編集中だけ） */
+.book.guides .sheet::after{
+  content:""; position:absolute; left:var(--mx); right:var(--mx); top:var(--mt); bottom:var(--mb);
+  outline:1px dashed rgba(120,120,120,.38); pointer-events:none;
+}
+.book.printing .sheet::after{display:none;}
+
+/* 墨一色：飾りの絵に残る色も抜く */
+.book.way-mono .pg-frame, .book.way-mono .pg-hd, .book.way-mono .pg-ft, .book.way-mono .flow .dropcap{filter:grayscale(1);}
+
+/* ---------- 紙面の上にかける層（綴じの影・擦れ） ---------- */
+.pg-over{position:absolute; left:0; top:0; width:var(--W); height:0; pointer-events:none;}
+.ov{position:absolute; left:0; width:var(--W); height:var(--H); overflow:hidden; pointer-events:none;}
+.ov .gut{position:absolute; top:0; bottom:0; width:15%; mix-blend-mode:multiply; opacity:var(--gutter);}
+.ov.side-r .gut{left:0; background:linear-gradient(to right, rgba(38,24,10,.55), rgba(38,24,10,.16) 38%, rgba(38,24,10,0));}
+.ov.side-l .gut{right:0; background:linear-gradient(to left, rgba(38,24,10,.55), rgba(38,24,10,.16) 38%, rgba(38,24,10,0));}
+.ov .wear{position:absolute; left:0; top:0; width:100%; height:100%; mix-blend-mode:screen; opacity:var(--wear);
+  background-image:var(--wear-url); background-size:100% 100%;}
+/* 丁ごとに進む演出（濃さは丁ごとの --pgv） */
+.ov .prog{position:absolute; left:0; top:0; width:100%; height:100%; opacity:var(--pgv, 0); mix-blend-mode:var(--prog-blend, multiply);
+  background-image:var(--prog-0, none); background-size:100% 100%; background-repeat:no-repeat;}
+.ov.pv1 .prog{background-image:var(--prog-1, var(--prog-0, none));}
+.ov.pv2 .prog{background-image:var(--prog-2, var(--prog-0, none));}
+/* 縁が欠けた紙では、重ねる層も紙の形に切り抜く */
+.book.edge-shaped .ov{-webkit-mask-image:var(--paper-0); mask-image:var(--paper-0); -webkit-mask-size:100% 100%; mask-size:100% 100%; -webkit-mask-repeat:no-repeat; mask-repeat:no-repeat;}
+.book.edge-shaped .ov.pv1{-webkit-mask-image:var(--paper-1, var(--paper-0)); mask-image:var(--paper-1, var(--paper-0));}
+.book.edge-shaped .ov.pv2{-webkit-mask-image:var(--paper-2, var(--paper-0)); mask-image:var(--paper-2, var(--paper-0));}
+
+/* ---------- 自由配置の挿絵 ---------- */
+.pg-free{position:absolute; left:0; top:0; width:var(--W); height:0; pointer-events:none;}
+.pg-free figure.fig{
+  position:absolute; margin:0; float:none; clear:none; pointer-events:auto;
+  transform-origin:50% 50%; text-indent:0; font-family:var(--fjp); font-size:var(--fs);
+  line-height:var(--lh); letter-spacing:var(--ls); color:var(--ink); --bfs:var(--fs);
+}
+
+/* 本文に差し込んだ世界設定のことば */
+.flow span.wv{border-bottom:1px dotted var(--rubric-soft);}
+.book.printing .flow span.wv{border-bottom:0;}
+
+/* 層ごとの書き出し（紙だけ／字だけ／置きものだけ）。紙＝紙・枠・頭書き・経年、字＝本文・挿絵・柱・ノンブル、置きもの＝判・封蝋・添え物・書き込み */
+.book.ex-paper .flow, .book.ex-paper .pg-free, .book.ex-paper .pg-folio, .book.ex-paper .pg-head{visibility:hidden !important;}
+.book.ex-text .pg-paper, .book.ex-text .pg-frame, .book.ex-text .pg-hd, .book.ex-text .pg-ft, .book.ex-text .pg-obj, .book.ex-text .pg-over{visibility:hidden !important;}
+.book.ex-objs .flow, .book.ex-objs .pg-free:not(.pg-obj), .book.ex-objs .pg-paper, .book.ex-objs .pg-frame, .book.ex-objs .pg-hd, .book.ex-objs .pg-ft, .book.ex-objs .pg-folio, .book.ex-objs .pg-head, .book.ex-objs .pg-over{visibility:hidden !important;}
+.book.ex-text .sheet, .book.ex-objs .sheet{background:none !important; box-shadow:none !important;}
+.book.ex-text .sheet::before, .book.ex-text .sheet::after, .book.ex-objs .sheet::before, .book.ex-objs .sheet::after{display:none !important;}
+
+/* ---------- 置きもの（判・封蝋・添え物・印） ---------- */
+.pg-obj figure.fig.obj{padding:0; border:0; background:none; box-shadow:none; line-height:0; outline:none;}
+.pg-obj figure.fig.obj img{display:block; width:100%; height:auto; max-width:none; border:0; box-shadow:none; filter:none; -webkit-user-drag:none; user-select:none;}
+.pg-obj figure.fig.obj.blend{mix-blend-mode:multiply;}
+
+/* ---------- 本文の流れ（ひと続きの編集領域を丁へ流し込む） ---------- */
+.flow{
+  position:absolute; left:var(--mx); top:var(--mt); width:var(--tw); min-height:var(--th);
+  column-count:var(--cols); column-gap:var(--colgap); column-rule:var(--colrule);
+  column-fill:auto; column-height:var(--th); column-wrap:wrap; row-gap:var(--rgap);
+  outline:none; color:var(--ink); caret-color:var(--caret);
+  font-family:var(--fjp); font-size:var(--fs); line-height:var(--lh); letter-spacing:var(--ls);
+  text-align:justify; line-break:strict; word-break:normal; overflow-wrap:break-word;
+  orphans:2; widows:2; font-kerning:normal;
+  --bfs:var(--fs);
+}
+.book.vert .flow{
+  writing-mode:vertical-rl; text-orientation:mixed;
+  width:var(--tw); height:var(--th); min-height:0;
+  column-count:1; column-width:var(--th); column-height:auto; column-wrap:nowrap;
+  column-gap:var(--rgap); row-gap:normal; column-rule:none;
+}
+
+.flow p, .flow h1, .flow h2, .flow h3, .flow li, .flow td, .flow th,
+.flow blockquote, .flow figcaption, .pg-free figcaption{--bfs:1em;}
+
+.flow p{margin:0; margin-block-end:var(--pgap); text-indent:var(--indent);}
+.book.noind .flow p{text-indent:0;}
+.flow p.noindent{text-indent:0;}
+
+/* 段落ごとの間隔 */
+.flow [data-sp="-2"]{margin-block-end:0;}
+.flow [data-sp="-1"]{margin-block-end:calc(var(--pgap) * .35);}
+.flow [data-sp="1"]{margin-block-end:calc(var(--pgap) + .55em);}
+.flow [data-sp="2"]{margin-block-end:calc(var(--pgap) + 1.2em);}
+.flow [data-sp="3"]{margin-block-end:calc(var(--pgap) + 2.2em);}
+
+/* 丁の頭に押し出された空行は畳む（前の丁の飾りつけが崩れても、次の丁を押し下げない） */
+.flow > p[data-gap]{block-size:0; margin:0; padding:0; overflow:hidden; border:0;}
+
+/* 揃え */
+.flow .ta-l{text-align:start; text-indent:0;}
+.flow .ta-c{text-align:center; text-indent:0;}
+.flow .ta-r{text-align:end; text-indent:0;}
+.flow .ta-j{text-align:justify;}
+
+/* ---------- 見出し ---------- */
+.flow h1{
+  margin:0; margin-block-end:1.1em; padding:0;
+  font-family:var(--fh); font-size:1.85em; line-height:1.4; font-weight:400;
+  letter-spacing:.2em; text-align:center; text-indent:0; color:var(--rubric);
+  break-after:avoid; break-inside:avoid; clear:both;
+}
+.flow h2{
+  margin:0; margin-block-start:1.2em; margin-block-end:.55em; padding:0;
+  font-family:var(--fh); font-size:1.24em; line-height:1.5; font-weight:400;
+  letter-spacing:.14em; text-indent:0; break-after:avoid; break-inside:avoid; clear:both;
+}
+.flow h2::before{content:var(--h2mark); color:var(--accent); font-size:.85em;}
+.flow h3{
+  margin:0; margin-block-start:.9em; margin-block-end:.3em; padding:0;
+  font-family:var(--fh); font-size:1.06em; line-height:1.6; font-weight:600;
+  letter-spacing:.1em; text-indent:0; break-after:avoid; break-inside:avoid; clear:both;
+}
+.flow h1.ta-l, .flow h2.ta-l, .flow h3.ta-l{text-align:start;}
+.flow h1.ta-c, .flow h2.ta-c, .flow h3.ta-c{text-align:center;}
+.flow h1.ta-r, .flow h2.ta-r, .flow h3.ta-r{text-align:end;}
+
+.book.h1-rules .flow h1{
+  padding-block:.32em .38em; border-block-start:3px double var(--frame); border-block-end:3px double var(--frame);
+}
+.book.h1-left .flow h1{
+  text-align:start; letter-spacing:.1em; padding-block-end:.18em; border-block-end:1.5px solid var(--frame);
+}
+.book.h1-banner .flow h1::after{
+  content:""; display:block; height:.62em; margin-block-start:.34em;
+  background-image:var(--div-url); background-position:center; background-size:auto 100%; background-repeat:no-repeat;
+}
+.book.vert.h1-banner .flow h1::after{height:auto; width:.62em; margin-block-start:.34em;
+  background-image:var(--div-url-v); background-size:100% auto;}
+.book.h1-boxed .flow h1{
+  border:3px double var(--frame); padding:.28em .5em .32em; letter-spacing:.24em;
+}
+.book.h1-big .flow h1{
+  font-size:2.5em; line-height:1.12; font-weight:700; letter-spacing:.04em; color:var(--ink);
+  padding-block-end:.12em; border-block-end:3px solid var(--ink); margin-block-end:.55em;
+}
+/* 白抜きの帯 */
+.book.h1-inverse .flow h1{
+  background:var(--rubric); color:var(--paper-c); padding:.22em .5em .26em; letter-spacing:.26em;
+  box-shadow:0 0 0 2px var(--paper-c), 0 0 0 3px var(--rubric);
+}
+.book.h1-inverse.hd-gold .flow h1{background:var(--rubric); -webkit-background-clip:border-box; background-clip:border-box; -webkit-text-fill-color:currentColor; color:var(--paper-c);}
+/* 丸い札（カルトゥーシュ） */
+.book.h1-cartouche .flow h1{
+  border:1.5px solid var(--frame); border-radius:999px; padding:.24em 1.2em .28em;
+  box-shadow:inset 0 0 0 3px var(--paper-c), inset 0 0 0 4px var(--frame-soft); margin-inline:.4em;
+}
+/* 題の左右に飾り罫 */
+.book.h1-flank .flow h1::before, .book.h1-flank .flow h1::after{
+  content:""; display:inline-block; inline-size:2.4em; block-size:.55em; vertical-align:middle;
+  background:var(--div-url) center/auto 100% no-repeat; margin-inline:.35em;
+}
+.book.vert.h1-flank .flow h1::before, .book.vert.h1-flank .flow h1::after{background-image:var(--div-url-v); background-size:100% auto;}
+/* 判で押したような題（四角い枠を傾けずに） */
+.book.h1-stamp .flow h1{
+  display:block; width:fit-content; margin-inline:auto; border:3px solid var(--rubric); outline:1px solid var(--rubric); outline-offset:-7px;
+  padding:.2em .7em .24em; letter-spacing:.3em; color:var(--rubric);
+}
+/* 官庁の報告書：薄い色の帯に上下の罫 */
+.book.h1-band .flow h1{
+  padding:.3em .5em .34em; letter-spacing:.24em; color:var(--ink);
+  background:var(--frame-soft); border-block-start:3px solid var(--frame); border-block-end:1px solid var(--frame);
+}
+/* 公用文：左に朱の柱、下に細い罫 */
+.book.h1-official .flow h1{
+  text-align:start; letter-spacing:.12em; padding-inline-start:.45em; padding-block-end:.12em;
+  border-inline-start:.26em solid var(--rubric); border-block-end:1px solid var(--frame-soft);
+}
+.book.cols2 .flow h1{column-span:all;}
+.book.h2-rule .flow h2{padding-block-end:.1em; border-block-end:1px solid var(--frame-soft);}
+.book.h2-rubric .flow h2{color:var(--rubric);}
+/* 節題に番号を振る（1. ／一、／第一条） */
+.book.h2-num .flow, .book.h2-kanji .flow, .book.h2-article .flow{counter-reset:gwsec;}
+/* 1. と 一、は章（大見出し）ごとに振り直す。条文は法典のように通しで */
+.book.h2-num .flow h1, .book.h2-kanji .flow h1{counter-set:gwsec 0;}
+.book.h2-num .flow h2::before, .book.h2-kanji .flow h2::before, .book.h2-article .flow h2::before{counter-increment:gwsec; color:var(--rubric); font-size:1em;}
+.book.h2-num .flow h2::before{content:counter(gwsec) ".\2002";}
+.book.h2-kanji .flow h2::before{content:counter(gwsec, japanese-informal) "、";}
+.book.h2-article .flow h2::before{content:"第" counter(gwsec, japanese-informal) "条\3000";}
+.book.h3-rubric .flow h3{color:var(--rubric);}
+/* 小見出しに番号を振る（(1) (2)／ア イ）。節題が変わるたびに振り直す */
+.book.h3n-paren .flow, .book.h3n-kana .flow{counter-reset:gwsec gwsub;}
+.book.h3n-paren .flow h1, .book.h3n-kana .flow h1, .book.h3n-paren .flow h2, .book.h3n-kana .flow h2{counter-set:gwsub 0;}
+.book.h3n-paren.h2-num .flow h1, .book.h3n-paren.h2-kanji .flow h1, .book.h3n-kana.h2-num .flow h1, .book.h3n-kana.h2-kanji .flow h1{counter-set:gwsec 0 gwsub 0;}
+.book.h3n-paren .flow h3::before, .book.h3n-kana .flow h3::before{counter-increment:gwsub; color:var(--rubric);}
+.book.h3n-paren .flow h3::before{content:"(" counter(gwsub) ")\2002";}
+.book.h3n-kana .flow h3::before{content:counter(gwsub, katakana) "\2002";}
+
+/* 金の見出し */
+.book.hd-gold .flow h1, .book.hd-gold .flow h2{
+  color:var(--gold-c); background-image:var(--gold); -webkit-background-clip:text; background-clip:text;
+  -webkit-text-fill-color:transparent; text-shadow:none;
+}
+/* 光る見出し */
+.book.hd-glow .flow h1, .book.hd-glow .flow h2{
+  text-shadow:0 0 6px var(--glow), 0 0 18px var(--glow-soft);
+}
+
+/* ---------- 本文の飾り ---------- */
+.flow blockquote{
+  margin:0; margin-block:.9em; margin-inline:1.6em 0; padding:0; padding-inline-start:.9em;
+  text-indent:0; border-inline-start:2px solid var(--rubric-soft); color:var(--ink-soft); display:flow-root;
+}
+.flow blockquote p{text-indent:0; margin-block-end:.2em;}
+.flow ul, .flow ol{margin:0; margin-block:.5em .7em; padding:0; padding-inline-start:1.7em; text-indent:0; display:flow-root;}
+.flow li{margin:0; margin-block:.12em; text-indent:0;}
+.flow ul li::marker{content:var(--bullet); color:var(--accent); font-size:.8em;}
+.flow ol li::marker{color:var(--accent); font-family:var(--flt);}
+
+.flow hr{
+  border:0; margin:0; margin-block:1.05em; padding:0; block-size:1.3em; clear:both;
+  background-image:var(--div-url); background-position:center; background-size:auto 100%; background-repeat:no-repeat;
+}
+.book.vert .flow hr{background-image:var(--div-url-v); background-size:100% auto;}
+
+/* 改丁：ここから次の丁（2段組でも次の丁の頭へ） */
+.flow hr.brk{
+  block-size:0; margin:0; padding:0; border:0; background:none; clear:both;
+  break-before:column; position:relative; overflow:visible;
+  padding-block-start:.01px;             /* 前の段落の下の余白が改丁を素通りして、次の丁の頭を押し下げないように */
+}
+/* 改丁のあとの最初の塊は、丁のいちばん上から */
+.flow hr.brk + *{margin-block-start:0;}
+/* 2段組で丁の残りを埋める改丁（高さは組版が data-bh に入れる） */
+.flow hr.brk[data-b]{break-after:column; block-size:attr(data-bh px, 0px);}
+/* 改丁の印は左の余白に縦に置く（上に出すと前の丁へ回り込んでしまうため）。
+   印の箱の高さは 0 にして字だけをはみ出させる：箱に高さがあると、2段組で段抜きの章題の前の段の釣り合いに入り、章題が下がる */
+.flow hr.brk::after{
+  content:"改丁"; position:absolute; top:0; left:calc(-1 * var(--mx) * .5 - .5em); height:0; overflow:visible;
+  writing-mode:vertical-rl; font-family:var(--ui-font, sans-serif); font-size:9.5px; line-height:1; letter-spacing:.3em; white-space:nowrap;
+  color:var(--rubric); opacity:.6; pointer-events:none;
+}
+.flow hr.brk[data-b="2"]::after{left:.2em;}
+.book.vert .flow hr.brk::after{left:auto; top:calc(-1 * var(--mt) * .5 - .5em); right:0; height:auto; writing-mode:horizontal-tb;}
+.book.printing .flow hr.brk::after, .book.nomarks .flow hr.brk::after{display:none;}
+
+/* 頭文字 */
+.flow .dropcap{
+  float:left; font-family:var(--flt); font-size:3.05em; line-height:.82; color:var(--rubric);
+  margin:.06em .1em -.06em 0; padding:0 .04em; text-indent:0; font-style:normal; font-weight:400;
+  text-shadow:0 0 1px var(--rubric-soft);
+}
+.book.dc-boxed .flow .dropcap{
+  font-size:2.5em; line-height:1; padding:.1em .17em .06em; margin:.14em .22em 0 0;
+  background:var(--rubric); color:var(--paper-c); text-shadow:none; box-shadow:0 0 0 2px var(--paper-c), 0 0 0 3px var(--rubric);
+}
+.book.dc-gilded .flow .dropcap{
+  font-size:2.55em; line-height:1; padding:.1em .17em .06em; margin:.14em .22em 0 0;
+  color:var(--rubric); background:var(--dc-url) center/100% 100% no-repeat; text-shadow:none;
+}
+.book.dc-outline .flow .dropcap{
+  color:transparent; -webkit-text-stroke:1.3px var(--rubric); text-shadow:none; font-size:3.2em;
+}
+.book.dc-ornate .flow .dropcap{
+  font-size:2.6em; line-height:1; padding:.16em .24em .1em; margin:.12em .22em 0 0;
+  color:var(--rubric); background:var(--dc-url) center/100% 100% no-repeat; text-shadow:none;
+}
+.book.dc-glow .flow .dropcap{color:var(--rubric); text-shadow:0 0 6px var(--glow), 0 0 18px var(--glow-soft);}
+/* 追補の頭文字（地の絵は --dc-url） */
+.book.dc-knot .flow .dropcap, .book.dc-floral .flow .dropcap, .book.dc-deco .flow .dropcap, .book.dc-nouveau .flow .dropcap{
+  font-size:2.6em; line-height:1; padding:.16em .24em .1em; margin:.12em .22em 0 0;
+  color:var(--rubric); background:var(--dc-url) center/100% 100% no-repeat; text-shadow:none;
+}
+.book.dc-deco .flow .dropcap{padding:.18em .26em .1em;}
+.book.dc-carved .flow .dropcap{
+  font-size:2.5em; line-height:1; padding:.14em .2em .08em; margin:.12em .22em 0 0;
+  color:var(--ink); background:var(--dc-url) center/100% 100% no-repeat;
+  text-shadow:0 1px 0 rgba(255,255,255,.3), 0 -1px 0 rgba(0,0,0,.5);
+}
+.book.dc-seal .flow .dropcap{
+  font-size:2.3em; line-height:1; padding:.12em .16em .08em; margin:.14em .22em 0 0; border-radius:.12em;
+  background:var(--rubric); color:var(--paper-c); text-shadow:none; box-shadow:inset 0 0 0 .07em var(--paper-c), inset 0 0 0 .11em var(--rubric);
+}
+.book.dc-none .flow .dropcap{float:none; font:inherit; color:inherit; margin:0; padding:0; line-height:inherit; text-shadow:none; background:none; box-shadow:none;}
+.book.vert .flow .dropcap{float:none; font-size:2em; line-height:1; margin:0; padding:0; box-shadow:none;}
+
+.flow .bouten, .pg-free .bouten{
+  -webkit-text-emphasis:filled sesame; text-emphasis:filled sesame;
+  -webkit-text-emphasis-color:currentColor; text-emphasis-color:currentColor;
+}
+.flow .tcy{text-combine-upright:all; -webkit-text-combine:horizontal;}
+.flow .rubric, .pg-free .rubric{color:var(--rubric);}
+/* 黒塗り（検閲の墨消し）：字は残したまま、上から墨で塗る */
+.flow .redact, .pg-free .redact{
+  color:transparent !important; -webkit-text-fill-color:transparent; text-shadow:none !important; text-emphasis:none; -webkit-text-emphasis:none;
+  background:linear-gradient(180deg, transparent 6%, var(--redact, #121010) 6%, var(--redact, #121010) 94%, transparent 94%);
+  -webkit-box-decoration-break:clone; box-decoration-break:clone; border-radius:1px;
+}
+/* 暗い紙では、墨消しは字の色の帯に（黒い帯は紙に沈んで見えないため） */
+.book.dark .flow .redact, .book.dark .pg-free .redact{--redact:var(--ink);}
+.flow .gold{color:var(--gold-c);}
+.flow .spaced{letter-spacing:.34em;}
+.flow .fz, .pg-free .fz{font-size:calc(var(--bfs) * var(--z, 1));}
+.flow ruby rt, .pg-free ruby rt{
+  font-size:.5em; letter-spacing:0; font-weight:500; color:var(--ink);
+  text-shadow:0 0 1.6px var(--paper-c), 0 0 1px var(--paper-c);
+}
+.flow b, .flow strong{font-weight:700;}
+.flow u{text-decoration-thickness:.06em; text-underline-offset:.18em;}
+
+/* ---------- 筆致（インクの乗り） ---------- */
+.book.ink-bleed .flow, .book.ink-bleed .pg-free figcaption{text-shadow:0 0 .55px currentColor, 0 0 2.3px var(--ink-halo, rgba(90,60,30,.28));}
+.book.ink-heavy .flow, .book.ink-heavy .pg-free figcaption{text-shadow:0 0 .8px currentColor, 0 0 1.4px currentColor, 0 0 4px var(--ink-halo, rgba(90,60,30,.36));}
+/* 本文に opacity をかけると挿絵が紙になじまなくなるので、薄さは色の透明度で出す */
+.book.ink-faded .flow{text-shadow:0 0 1.2px var(--ink-halo, rgba(90,60,30,.35)), 0 0 3px var(--ink-halo, rgba(90,60,30,.18));}
+.book.ink-glow .flow{text-shadow:0 0 .6px currentColor, 0 0 5px var(--glow), 0 0 14px var(--glow-soft);}
+.book.ink-gold .flow{text-shadow:0 0 .6px currentColor, 0 1px 1px rgba(0,0,0,.35), 0 0 6px var(--glow-soft);}
+.book.ink-engrave .flow{text-shadow:0 1px 0 rgba(255,255,255,.28), 0 -1px 0 rgba(0,0,0,.55), 0 0 1px rgba(0,0,0,.4);}
+.book.ink-sumi .flow{text-shadow:0 0 .7px currentColor, 0 0 1.8px rgba(20,16,12,.45), 0 0 5px rgba(20,16,12,.12);}
+/* 木版：版木の当たりで太り、縁がざらつく */
+.book.ink-woodblock .flow{text-shadow:0 0 .9px currentColor, .35px .25px 0 currentColor, -.25px .2px .4px currentColor, 0 0 3px var(--ink-halo, rgba(30,20,10,.3));}
+/* 複写（カーボン）：にじんで青みの影が少しずれる */
+.book.ink-carbon .flow{text-shadow:0 0 1px currentColor, .7px .5px 1.4px rgba(40,44,110,.38), 0 0 3px rgba(40,44,110,.14);}
+/* 流れたインク：濡れて下へにじむ */
+.book.ink-run .flow{text-shadow:0 0 .6px currentColor, 0 1.6px 1.6px var(--ink-halo, rgba(60,70,90,.35)), 0 3.6px 3px var(--ink-halo, rgba(60,70,90,.22)), 0 7px 6px var(--ink-halo, rgba(60,70,90,.1));}
+/* 謄写版（ガリ版）：インクがにじんで、少し太る */
+.book.ink-mimeo .flow{text-shadow:0 0 .7px currentColor, .2px .3px .9px currentColor, 0 0 2.6px var(--ink-halo, rgba(70,50,130,.3));}
+/* タイプ打ち：活字の当たりのむら */
+.book.ink-typed .flow{text-shadow:.28px 0 0 currentColor, -.18px .12px .35px rgba(0,0,0,.35), 0 0 .9px var(--ink-halo, rgba(30,30,40,.25));}
+/* 刻んで朱を入れた字（拓本・石碑）：白く抜けた縁 */
+.book.ink-rubbing .flow{text-shadow:0 0 .6px currentColor, 0 0 1.4px rgba(255,255,255,.18);}
+
+/* ---------- 挿絵 ---------- */
+figure.fig{
+  margin:0; margin-block:.9em; margin-inline:auto; padding:0; width:56%;
+  text-indent:0; text-align:center; break-inside:avoid; clear:both; --fgap:.55em;
+}
+.flow figure.fig.al-l{margin-inline-start:0; margin-inline-end:auto;}
+.flow figure.fig.al-r{margin-inline-start:auto; margin-inline-end:0;}
+.flow figure.fig.wrap-s{float:left; clear:none; margin:0; margin-inline-end:1.1em; margin-block:.35em .8em;}
+.flow figure.fig.wrap-e{float:right; clear:none; margin:0; margin-inline-start:1.1em; margin-block:.35em .8em;}
+.flow figure.fig.wrap-s.snug, .flow figure.fig.wrap-e.snug{margin-block-start:0;}
+.book.vert .flow figure.fig.wrap-s, .book.vert .flow figure.fig.wrap-e{float:none; margin-block:.9em;}
+.book.vert .flow figure.fig.wrap-s{margin-inline-start:0; margin-inline-end:auto;}
+.book.vert .flow figure.fig.wrap-e{margin-inline-start:auto; margin-inline-end:0;}
+
+.fig .figset{display:flex; flex-direction:row; gap:var(--fgap); align-items:flex-start; justify-content:center;}
+.fig.fs-col .figset{flex-direction:column; align-items:stretch;}
+.fig .fcell{flex:calc(var(--ar, 1) * 100) 1 0; min-width:0; position:relative;}
+.fig.fs-col .fcell{flex:none;}
+.fig img{display:block; width:100%; height:auto; opacity:var(--fopa, 1);}
+.fig .flab{
+  display:none; margin-block-start:.3em; font-size:.72em; line-height:1.3; letter-spacing:.08em;
+  text-align:center; font-family:var(--flt); color:var(--ink); font-weight:600;
+  text-shadow:0 0 2.4px var(--paper-c), 0 0 1.2px var(--paper-c);
+}
+.fig.fs-lab .flab{display:block;}
+
+/* 紙になじませる加工 */
+.fig.fx-blend img{mix-blend-mode:multiply;}
+.fig.fig--plate img{filter:sepia(.55) saturate(.75) contrast(1.06) brightness(1.03); mix-blend-mode:multiply; opacity:calc(var(--fopa, 1) * .95);}
+.fig.fig--etch img{filter:grayscale(1) contrast(1.55) brightness(1.12); mix-blend-mode:multiply; opacity:calc(var(--fopa, 1) * .9);}
+.fig.fig--ink img{filter:grayscale(1) contrast(2.1) brightness(1.18); mix-blend-mode:multiply;}
+.fig.fig--framed img{padding:5px; border:1px solid var(--frame); box-shadow:0 0 0 3px var(--frame-soft); background:rgba(255,255,255,.04);}
+.fig.fig--vignette img{
+  -webkit-mask-image:radial-gradient(ellipse 72% 70% at 50% 50%, #000 58%, transparent 100%);
+  mask-image:radial-gradient(ellipse 72% 70% at 50% 50%, #000 58%, transparent 100%);
+}
+.fig.fig--soft img{
+  -webkit-mask-image:linear-gradient(to right, transparent, #000 9%, #000 91%, transparent), linear-gradient(to bottom, transparent, #000 9%, #000 91%, transparent);
+  -webkit-mask-composite:source-in; mask-composite:intersect;
+  mask-image:linear-gradient(to right, transparent, #000 9%, #000 91%, transparent), linear-gradient(to bottom, transparent, #000 9%, #000 91%, transparent);
+}
+.fig.fig--arch img{border-radius:50% 50% 4px 4px / 32% 32% 4px 4px;}
+.fig.fig--round img{border-radius:50%;}
+.fig.fig--shadow img{box-shadow:0 3px 10px rgba(0,0,0,.35);}
+/* 暗い紙では「乗算」でなじませると絵が沈むので、そのまま載せる */
+.book.dark .fig.fx-blend img, .book.dark .fig.fig--plate img, .book.dark .fig.fig--etch img, .book.dark .fig.fig--ink img{mix-blend-mode:normal;}
+.book.dark .fig.fig--etch img, .book.dark .fig.fig--ink img{filter:grayscale(1) contrast(1.3) brightness(.92);}
+
+/* 説明文は薄めず、紙色の縁取りで読ませる */
+.fig figcaption{
+  margin-block-start:.5em; padding:0; font-size:.82em; letter-spacing:.05em; line-height:1.65;
+  text-align:center; text-indent:0; outline:none; color:var(--ink); font-weight:500;
+  text-shadow:0 0 2.4px var(--paper-c), 0 0 1.2px var(--paper-c), 0 0 1.2px var(--paper-c);
+}
+.fig figcaption .fno{color:var(--rubric); letter-spacing:.06em; font-weight:600; margin-inline-end:.7em;}
+.fig figcaption .fno:empty{display:none;}
+.fig.cap-start figcaption{text-align:start;}
+.fig.fig--cap-s figcaption{font-size:.72em; letter-spacing:.03em;}
+.fig.fig--cap-l figcaption{font-size:.95em; letter-spacing:.06em;}
+
+/* ---------- 表 ---------- */
+.flow table.tbl{
+  width:100%; border-collapse:collapse; margin:0; margin-block:.9em; text-indent:0;
+  font-size:.92em; line-height:1.7; clear:both;
+}
+.flow table.tbl thead{break-inside:avoid;}
+.flow table.tbl tr{break-inside:avoid;}
+.flow table.tbl th, .flow table.tbl td{
+  padding:.28em .6em; vertical-align:top; text-align:start; border:1px solid var(--frame); min-width:2em;
+}
+.flow table.tbl th{font-weight:600; letter-spacing:.06em; background:var(--frame-soft);}
+.flow table.tbl p{margin:0; text-indent:0;}
+.flow table.tbl .ta-c, .flow table.tbl td.ta-c, .flow table.tbl th.ta-c{text-align:center;}
+.flow table.tbl .ta-r, .flow table.tbl td.ta-r, .flow table.tbl th.ta-r{text-align:end;}
+.flow table.tbl.tbl--rows th, .flow table.tbl.tbl--rows td{border-inline:none;}
+.flow table.tbl.tbl--frame th, .flow table.tbl.tbl--frame td{border:none;}
+.flow table.tbl.tbl--frame{border:1.4px solid var(--frame);}
+.flow table.tbl.tbl--frame th{border-block-end:1.4px solid var(--frame);}
+.flow table.tbl.tbl--none th, .flow table.tbl.tbl--none td{border:none;}
+.flow table.tbl.tbl--none th{background:none; border-block-end:1px solid var(--frame);}
+.flow table.tbl.tbl--ledger td, .flow table.tbl.tbl--ledger th{border-inline:none; border-block:1px solid var(--frame-soft);}
+.flow table.tbl.tbl--ledger tbody tr:nth-child(even) td{background:var(--frame-soft);}
+.flow table.tbl.tbl--auto{width:auto;}
+.flow table.tbl.tbl--sm{font-size:.78em;}
+.book.vert .flow table.tbl{writing-mode:horizontal-tb; width:auto; max-width:none;}

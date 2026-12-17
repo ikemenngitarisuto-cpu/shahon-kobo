@@ -1,0 +1,311 @@
+<div id="app">
+  <header id="titlebar">
+    <div class="brand" title="写本工房">
+      <svg viewBox="0 0 64 64" width="24" height="24" aria-hidden="true"><defs><linearGradient id="bPg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f6ebd1"/><stop offset="1" stop-color="#d6c095"/></linearGradient><radialGradient id="bWx" cx=".38" cy=".32" r=".75"><stop offset="0" stop-color="#e0604c"/><stop offset="1" stop-color="#7a1d15"/></radialGradient></defs><path d="M32 17 C24 12 13 11 3 14 L3 51 C13 48 24 49 32 54 C40 49 51 48 61 51 L61 14 C51 11 40 12 32 17 Z" fill="#7a2219"/><path d="M32 15 C25 11 15 10 6 12 L6 48 C15 46 25 47 32 51 Z" fill="url(#bPg)"/><path d="M32 15 C39 11 49 10 58 12 L58 48 C49 46 39 47 32 51 Z" fill="url(#bPg)"/><g stroke="#6d5634" stroke-width="2.4" stroke-linecap="round" opacity=".7" fill="none"><path d="M11 21h15M11 27h15M11 33h15M11 39h9M38 27h14M38 33h9"/></g><rect x="38" y="17" width="7" height="7" rx="1" fill="#8e2a1e"/><path d="M29.5 50 h5 v12 l-2.5 -3 l-2.5 3 z" fill="#b3342a"/><circle cx="50" cy="47" r="10" fill="url(#bWx)"/><path d="M50 41.5 l1.4 4.1 4.1 1.4 -4.1 1.4 -1.4 4.1 -1.4 -4.1 -4.1 -1.4 4.1 -1.4 z" fill="#6f1812" opacity=".65"/></svg>
+      <b>写本工房</b>
+    </div>
+    <div class="qa">
+      <button class="qb" data-cmd="new" data-ic="new" title="新しい原稿"></button>
+      <button class="qb" data-cmd="open" data-ic="open" title="開く（Ctrl+O）"></button>
+      <button class="qb" data-cmd="save" data-ic="save" title="保存（Ctrl+S）"></button>
+      <span class="qsep"></span>
+      <button class="qb" data-cmd="undo" data-ic="undo" title="元に戻す（Ctrl+Z）" id="qUndo"></button>
+      <button class="qb" data-cmd="redo" data-ic="redo" title="やり直す（Ctrl+Y）" id="qRedo"></button>
+    </div>
+    <nav id="tabs">
+      <button data-tab="home" class="on">ホーム</button>
+      <button data-tab="insert">挿入</button>
+      <button data-tab="design">装丁</button>
+      <button data-tab="export">書き出し</button>
+      <button data-tab="view">表示</button>
+    </nav>
+    <div class="docname">
+      <input id="docName" placeholder="無題の書" spellcheck="false" title="原稿の名前（保存と書き出しのファイル名になります）">
+      <span id="dirtyDot" title="保存していない変更があります"></span>
+    </div>
+  </header>
+
+  <div id="ribbon">
+    <!-- ================= ホーム ================= -->
+    <div class="rpane on" data-pane="home">
+      <div class="rg">
+        <div class="rgb styles" id="styleGallery">
+          <button class="sty" data-cmd="block" data-v="p" title="本文（Ctrl+Shift+N）"><span class="s-p">本文</span></button>
+          <button class="sty" data-cmd="block" data-v="h1" title="章題（Ctrl+Alt+1）"><span class="s-h1">章題</span></button>
+          <button class="sty" data-cmd="block" data-v="h2" title="節題（Ctrl+Alt+2）"><span class="s-h2">節題</span></button>
+          <button class="sty" data-cmd="block" data-v="h3" title="小見出し（Ctrl+Alt+3）"><span class="s-h3">小見出し</span></button>
+          <button class="sty" data-cmd="block" data-v="quote" title="引用"><span class="s-q">引用</span></button>
+          <button class="sty" data-cmd="block" data-v="ul" title="箇条書き"><span class="s-l">・箇条</span></button>
+          <button class="sty" data-cmd="block" data-v="ol" title="番号つき"><span class="s-l">1. 番号</span></button>
+        </div>
+        <div class="rgl">段落の型</div>
+      </div>
+      <div class="rg">
+        <div class="rgb col">
+          <div class="rrow">
+            <button class="rb" data-cmd="bold" title="太字（Ctrl+B）"><b>B</b></button>
+            <button class="rb" data-cmd="italic" title="斜体（Ctrl+I）"><i>I</i></button>
+            <button class="rb" data-cmd="underline" title="下線（Ctrl+U）"><u>U</u></button>
+            <button class="rb" data-cmd="span" data-v="rubric" title="朱（見出しと同じ色）"><span class="rubric-sw">朱</span></button>
+            <button class="rb" data-cmd="span" data-v="gold" title="金の文字"><span class="gold-sw">金</span></button>
+            <button class="rb" data-cmd="span" data-v="bouten" title="傍点（もう一度押すと外れます）"><span class="bouten-sw">傍点</span></button>
+            <button class="rb" data-cmd="ruby" title="ルビ">ルビ</button>
+            <button class="rb" data-cmd="span" data-v="spaced" title="字間を広げる">字間</button>
+            <button class="rb" data-cmd="span" data-v="tcy" title="縦中横（縦組みのとき）">縦中横</button>
+            <button class="rb" data-cmd="span" data-v="redact" title="黒塗り（検閲の墨消し。もう一度押すと外れます）"><span class="redact-sw">黒塗</span></button>
+          </div>
+          <div class="rrow">
+            <button class="rb" data-cmd="sizeDown" data-ic="sizeDn" title="文字を小さく（Ctrl+[）　選んだまま続けて押せます"></button>
+            <select id="sizeSel" class="rsel" title="選んだ文字の大きさ（段落に対する倍率）"></select>
+            <button class="rb" data-cmd="sizeUp" data-ic="sizeUp" title="文字を大きく（Ctrl+]）　選んだまま続けて押せます"></button>
+            <span class="rsep"></span>
+            <button class="rb" data-cmd="clear" data-ic="clear" title="書式を消す"></button>
+          </div>
+        </div>
+        <div class="rgl">文字</div>
+      </div>
+      <div class="rg">
+        <div class="rgb col">
+          <div class="rrow">
+            <button class="rb" data-cmd="align" data-v="l" data-ic="alignL" title="左揃え（Ctrl+L）"></button>
+            <button class="rb" data-cmd="align" data-v="c" data-ic="alignC" title="中央揃え"></button>
+            <button class="rb" data-cmd="align" data-v="r" data-ic="alignR" title="右揃え（Ctrl+R）"></button>
+            <button class="rb" data-cmd="align" data-v="j" data-ic="alignJ" title="両端揃え（Ctrl+J）"></button>
+            <button class="rb" data-cmd="indent" data-ic="indent" title="一字下げの有無"></button>
+          </div>
+          <div class="rrow">
+            <button class="rb" data-cmd="spacing" data-v="-1" data-ic="spLess" title="この段落の後ろの間を詰める"></button>
+            <span class="rval" id="spVal" title="段落の後ろの間">標準</span>
+            <button class="rb" data-cmd="spacing" data-v="1" data-ic="spMore" title="この段落の後ろの間を広げる"></button>
+          </div>
+        </div>
+        <div class="rgl">段落</div>
+      </div>
+      <div class="rg">
+        <div class="rgb">
+          <button class="rbig" data-cmd="dropcap" data-ic="dropcap" title="段落の最初の一字を大きく"><span>頭文字</span></button>
+          <button class="rbig" data-cmd="divider" data-ic="divider" title="飾り罫を入れる"><span>飾り罫</span></button>
+          <button class="rbig accent" data-cmd="pagebreak" data-ic="brk" title="ここから次の丁（Ctrl+Enter）。扉や章の頭で使うと、前の丁が伸びても崩れません"><span>改丁</span></button>
+        </div>
+        <div class="rgl">組み</div>
+      </div>
+    </div>
+
+    <!-- ================= 挿入 ================= -->
+    <div class="rpane" data-pane="insert">
+      <div class="rg">
+        <div class="rgb" id="insImgGroup">
+          <button class="rbig accent" data-cmd="image" data-ic="image" title="画像ファイルから挿絵を入れる（ドラッグ・貼り付けでも入ります）"><span>挿絵</span></button>
+        </div>
+        <div class="rgl">挿絵</div>
+      </div>
+      <div class="rg">
+        <div class="rgb">
+          <button class="rbig" data-cmd="tablePick" data-ic="table" title="表を入れる"><span>表 ▾</span></button>
+        </div>
+        <div class="rgl">表</div>
+      </div>
+      <div class="rg">
+        <div class="rgb">
+          <button class="rbig" data-cmd="hankoPick" data-ic="stamp" title="「検閲済」「国王之璽」などの判を紙の上に置く（文字は書き換えられます）"><span>判…</span></button>
+          <button class="rbig" data-cmd="stampPick" data-ic="seal" title="封蝋・朱印・魔法陣などを紙の上に置く"><span>印 ▾</span></button>
+          <button class="rbig" data-cmd="addonPick" data-ic="frame" title="封蝋・浮き出し印・収入印紙・クリップ・ホチキス・綴じ穴・鋲・テープ"><span>添え物 ▾</span></button>
+          <button class="rbig" data-cmd="addNote" data-ic="edit" title="手書きの一言（朱のペン・鉛筆・墨）を紙の上に置く"><span>書き込み</span></button>
+          <button class="rbig" data-cmd="symbolPick" data-ic="symbol" title="記号を入れる"><span>記号 ▾</span></button>
+        </div>
+        <div class="rgl">飾り</div>
+      </div>
+      <div class="rg">
+        <div class="rgb">
+          <button class="rbig" data-cmd="divider" data-ic="divider"><span>飾り罫</span></button>
+          <button class="rbig" data-cmd="pagebreak" data-ic="brk" title="ここから次の丁（Ctrl+Enter）"><span>改丁</span></button>
+          <button class="rbig" data-cmd="ruby" data-ic="ruby"><span>ルビ</span></button>
+          <button class="rbig" data-cmd="worldVarPick" data-ic="register" title="日付・国の名などを本文に差し込む（世界設定を変えると一緒に変わる）"><span>差し込み ▾</span></button>
+        </div>
+        <div class="rgl">組み</div>
+      </div>
+      <div class="rg hint-g">
+        <div class="rhint">画像はページへドラッグ、または Ctrl+V で貼り付け。<br>本文の上に落とすと本文に、余白に落とすか Shift を押しながらだと自由配置に。<br>図の上に落とすと差し替え、図の左右の端に落とすと並べて一枚に。</div>
+      </div>
+    </div>
+
+    <!-- ================= 装丁 ================= -->
+    <div class="rpane" data-pane="design">
+      <div class="rg">
+        <div class="rgb">
+          <button class="rbig shelfbtn" data-cmd="gallery" data-ic="gallery" title="109 種の装丁を見比べて選ぶ（色違い・経年・取り合わせも）"><span>見本棚</span><em id="themeName">古い羊皮紙</em></button>
+        </div>
+        <div class="rgl">装丁</div>
+      </div>
+      <div class="rg">
+        <div class="rgb col">
+          <label class="rchk"><input type="checkbox" id="withType"> 文字組みも着せ替える</label>
+          <div class="rrow">
+            <button class="rb wide" data-cmd="reseed" data-ic="reseed" title="同じ紙質のまま、しみや焼けの出方を変える"><span>紙を漉き直す</span></button>
+            <button class="rb wide" data-cmd="registerTheme" data-ic="register" title="今の装いを見本棚に登録"><span>装いを登録</span></button>
+            <button class="rb wide" data-cmd="world" data-ic="gear" title="国の名・君主・宰相・暦と日付・役所の名・通貨"><span>世界設定</span></button>
+          </div>
+          <div class="rrow">
+            <button class="rb wide" data-cmd="lucky" data-ic="dice" title="見本棚からひとつ選んで、いまの原稿に当てる（Ctrl+Z で戻せます）"><span>おまかせ装丁</span></button>
+            <button class="rb wide" data-cmd="panel" data-v="age" data-ic="hourglass" title="経年（新品〜朽ちた）と、丁ごとに進む演出"><span>経年と演出</span></button>
+          </div>
+        </div>
+        <div class="rgl">仕上げ</div>
+      </div>
+      <div class="rg">
+        <div class="rgb col">
+          <div class="rrow"><span class="rlab">判型</span><select id="rbSize" class="rsel wide"></select></div>
+          <div class="rrow">
+            <span class="rlab">組み</span>
+            <span class="seg" id="rbDir"><button data-v="h">横書き</button><button data-v="v">縦書き</button></span>
+            <span class="seg" id="rbCols"><button data-v="1">1段</button><button data-v="2">2段</button></span>
+          </div>
+        </div>
+        <div class="rgl">版面</div>
+      </div>
+      <div class="rg">
+        <div class="rgb">
+          <button class="rbig" data-cmd="panel" data-v="page" data-ic="page"><span>版面</span></button>
+          <button class="rbig" data-cmd="panel" data-v="paper" data-ic="brush"><span>紙質</span></button>
+          <button class="rbig" data-cmd="panel" data-v="type" data-ic="dirH"><span>筆跡</span></button>
+          <button class="rbig" data-cmd="panel" data-v="deco" data-ic="frame"><span>装飾</span></button>
+        </div>
+        <div class="rgl">細かく整える</div>
+      </div>
+    </div>
+
+    <!-- ================= 書き出し ================= -->
+    <div class="rpane" data-pane="export">
+      <div class="rg">
+        <div class="rgb">
+          <button class="rbig accent" data-cmd="exportCurrent" data-ic="exPage" title="いまの丁を画像に（Ctrl+E）"><span>この丁を画像に</span></button>
+          <button class="rbig" data-cmd="exportAll" data-ic="exAll" title="すべての丁を画像に（Ctrl+Shift+E）"><span>すべての丁</span></button>
+          <button class="rbig" data-cmd="exportRange" data-ic="spread" title="範囲を指定して書き出す"><span>範囲を選ぶ</span></button>
+        </div>
+        <div class="rgl">書き出す</div>
+      </div>
+      <div class="rg">
+        <div class="rgb col">
+          <div class="rrow"><span class="rlab">倍率</span><span class="seg" id="exScale"><button data-v="1">1倍</button><button data-v="2">2倍</button><button data-v="3">3倍</button><button data-v="4">4倍</button><button data-v="6">6倍</button><button data-v="8">8倍</button></span></div>
+          <div class="rrow"><span class="rlab">背景</span><span class="seg" id="exBg"><button data-v="none">透過</button><button data-v="desk">机</button><button data-v="white">白</button><button data-v="black">黒</button></span></div>
+        </div>
+        <div class="rgl">仕上がり</div>
+      </div>
+      <div class="rg">
+        <div class="rgb col">
+          <div class="rrow"><span class="rlab">形式</span><span class="seg" id="exType"><button data-v="image/png">PNG</button><button data-v="image/jpeg">JPEG</button><button data-v="image/webp">WebP</button></span></div>
+          <div class="rrow"><label class="rchk"><input type="checkbox" id="exSpread"> 見開きで並べる</label><span class="rval" id="exSizeNote"></span></div>
+        </div>
+        <div class="rgl">形式</div>
+      </div>
+      <div class="rg">
+        <div class="rgb">
+          <button class="rbig" data-cmd="exJoin" data-ic="exAll" title="全丁（または範囲）を縦に 1 枚へ（縦読みの投稿用）"><span>縦につなぐ</span></button>
+          <button class="rbig" data-cmd="exTile" data-ic="spread" title="2〜4 丁を横に、または田の字に並べて 1 枚（見開きもここ）"><span>並べて 1 枚</span></button>
+          <button class="rbig" data-cmd="exLayers" data-ic="exPage" title="紙だけ・字だけ（透過）・置きものだけ（透過）を別々に。PSD にもまとめられます"><span>層ごと／PSD</span></button>
+          <button class="rbig" data-cmd="exDesk" data-ic="exPage" title="机の上に 1〜3 枚を少し傾けて置いた見せ絵"><span>置き撮り</span></button>
+        </div>
+        <div class="rgl">書き出しの追加</div>
+      </div>
+      <div class="rg">
+        <div class="rgb">
+          <button class="rbig" data-cmd="save" data-ic="save"><span>原稿を保存</span></button>
+          <button class="rbig" data-cmd="open" data-ic="open"><span>原稿を開く</span></button>
+          <button class="rbig" data-cmd="textOpen" data-ic="open" title=".txt／.md を新しい原稿に流し込む（# 章題、## 節題、｜漢字《かんじ》 などの記号を読み取ります）"><span>テキストを流し込む</span></button>
+          <button class="rbig" data-cmd="textSave" data-ic="save" title="本文を同じ記号の .txt に書き出す"><span>テキストで書き出す</span></button>
+          <button class="rbig" data-cmd="saveBunrei" data-ic="register" title="いまの原稿を文例として残す（最初の画面の「文例から」に並ぶ）"><span>文例として残す</span></button>
+        </div>
+        <div class="rgl">原稿</div>
+      </div>
+    </div>
+
+    <!-- ================= 表示 ================= -->
+    <div class="rpane" data-pane="view">
+      <div class="rg">
+        <div class="rgb">
+          <button class="rbig" data-cmd="zoomOut" data-ic="zoomOut"><span>縮小</span></button>
+          <button class="rbig" data-cmd="zoomIn" data-ic="zoomIn"><span>拡大</span></button>
+          <button class="rbig" data-cmd="fitWidth" data-ic="fit"><span>幅に合わせる</span></button>
+          <button class="rbig" data-cmd="fitPage" data-ic="page"><span>一丁を全部</span></button>
+        </div>
+        <div class="rgl">倍率</div>
+      </div>
+      <div class="rg">
+        <div class="rgb col">
+          <label class="rchk"><input type="checkbox" id="vGuides"> 版面の枠を見せる</label>
+          <label class="rchk"><input type="checkbox" id="vMarks" checked> 改丁の印を見せる</label>
+        </div>
+        <div class="rgl">目印</div>
+      </div>
+      <div class="rg">
+        <div class="rgb col">
+          <label class="rchk"><input type="checkbox" id="vRail" checked> 丁の一覧</label>
+          <label class="rchk"><input type="checkbox" id="vPanel" checked> 設定の欄</label>
+        </div>
+        <div class="rgl">画面</div>
+      </div>
+      <div class="rg">
+        <div class="rgb col">
+          <div class="rrow uiscale" id="uiScale">
+            <button class="rb" data-cmd="uiScale" data-v="1"><span>100%</span></button>
+            <button class="rb" data-cmd="uiScale" data-v="1.25"><span>125%</span></button>
+            <button class="rb" data-cmd="uiScale" data-v="1.5"><span>150%</span></button>
+            <button class="rb" data-cmd="uiScale" data-v="1.75"><span>175%</span></button>
+            <button class="rb" data-cmd="uiScale" data-v="2"><span>200%</span></button>
+          </div>
+          <button class="rb" data-cmd="uiScale" data-v="auto"><span>画面に合わせる（自動）</span></button>
+          <button class="rb" data-cmd="startScreen"><span>最初の画面を出す</span></button>
+        </div>
+        <div class="rgl">画面の大きさ</div>
+      </div>
+      <div class="rg">
+        <div class="rgb">
+          <button class="rbig" data-cmd="help" data-ic="help"><span>使い方</span></button>
+          <button class="rbig" data-cmd="fonts" data-ic="font" title="装丁が使う字体のうち、入っていないものと入手先"><span>字体の一覧</span></button>
+        </div>
+        <div class="rgl">案内</div>
+      </div>
+    </div>
+  </div>
+
+  <main id="main">
+    <aside id="rail">
+      <div class="railhead"><span>丁</span><em id="railCount">1</em></div>
+      <div id="pagelist"></div>
+    </aside>
+    <section id="desk">
+      <div id="fit">
+        <div class="book" id="book">
+          <div id="sheets"></div>
+          <div class="pg-free pg-obj back" id="objBack"></div>
+          <div class="pg-free back" id="freeBack"></div>
+          <div class="flow" id="flow" contenteditable="true" spellcheck="false"></div>
+          <div class="pg-free front" id="freeFront"></div>
+          <div class="pg-free pg-obj front" id="objFront"></div>
+          <div class="pg-over" id="over"></div>
+        </div>
+        <div id="ui"></div>
+      </div>
+    </section>
+    <aside id="panel"></aside>
+  </main>
+
+  <footer id="status">
+    <span class="st" id="stPage">丁 1 / 1</span>
+    <span class="st" id="stChars">0 字</span>
+    <span class="st" id="stTheme">装丁：古い羊皮紙</span>
+    <span class="st grow" id="stSlot"></span>
+    <span class="st" id="stSave">未保存</span>
+    <span class="zoombox">
+      <button class="zb" data-cmd="zoomOut" title="縮小">−</button>
+      <input type="range" id="zoomRange" min="25" max="300" step="5" value="100" title="倍率（Ctrl＋ホイールでも変わります）">
+      <button class="zb" data-cmd="zoomIn" title="拡大">＋</button>
+      <button class="zb pct" data-cmd="fitWidth" id="zoomPct" title="幅に合わせる">100%</button>
+    </span>
+  </footer>
+</div>
+
+<div id="veil"><div id="modal" class="modal" role="dialog"></div></div>
+<div id="pop" class="pop"></div>
+<div id="toast"></div>
+<div id="busy"><div class="busybox"><div class="spin"></div><span id="busyMsg">処理しています…</span><div class="bar"><i id="busyBar"></i></div><button class="mbtn" id="busyStop" style="display:none">やめる</button></div></div>

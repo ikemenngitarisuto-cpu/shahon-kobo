@@ -1,0 +1,23 @@
+{
+  "html": "legacy/grimoire_writer_v3.html",
+  "at": "2026-11-19T10:45:07.026Z",
+  "startup": 854,
+  "themeSync": 763.2,
+  "themeFull": 944.7,
+  "key50": 11.5,
+  "key50max": 28,
+  "layout50": 0.9,
+  "pages50": 50,
+  "key300": 46.4,
+  "key300max": 105.8,
+  "layout300": 4.8,
+  "pages300": 300,
+  "dragFrame": 16.7,
+  "dragFrameP95": 18.5,
+  "shelf1": 37428.8,
+  "shelf2": 17756.2,
+  "export2": 7488.8,
+  "export8": 12360.9,
+  "exportBlock8": 8125.1,
+  "errors": []
+}
