@@ -64,7 +64,7 @@ function emboss(g: G2, a: At, R: Record<string, any>){
   g.save(); g.translate(0, -r * .08); g.lineWidth = 2; g.stroke(P.crownPath(g, r * .34)); g.restore(); g.font = "700 " + r * .17 + 'px "Yu Mincho","Noto Serif CJK JP","Noto Serif JP",serif'; g.fillText(R["embossMid"] || "公　印", 0, r * .33); g.restore();
 }
 function revenue(g: G2, a: At, R: Record<string, any>, base: string){
-  const w = 50, h = 62, c = R["revenueC"] || "#5a3a7a"; g.save(); g.translate(a.cx, a.cy); g.rotate(a.rot + (rng(a.o.seed >>> 0)() - .5) * .06); g.scale(a.s, a.s); g.translate(-w / 2, -h / 2);
+  const w = 50, h = 62, c = R["revenueC"] || "#5a3a7a"; g.save(); g.translate(a.cx, a.cy); g.rotate(a.rot + (rng((a.o.seed >>> 0) || 1)() - .5) * .06); g.scale(a.s, a.s); g.translate(-w / 2, -h / 2);
   // 目打ちの形に切った紙
   const st = 4.17, rr = 1.25; g.beginPath(); g.rect(0, 0, w, h); for(let t = st / 2; t < w; t += st) for(const y of [0, h]){ g.moveTo(t + rr, y); g.arc(t, y, rr, 0, 7, true); } for(let t = st / 2; t < h; t += st) for(const x of [0, w]){ g.moveTo(x + rr, t); g.arc(x, t, rr, 0, 7, true); }
   g.fillStyle = mix(base, "#fbf8f0", .72); g.fill("evenodd"); g.strokeStyle = g.fillStyle = c; g.lineWidth = 1.6; g.strokeRect(4, 4, w - 8, h - 8); g.lineWidth = .6; g.strokeRect(6.5, 6.5, w - 13, h - 13);
@@ -95,7 +95,7 @@ export function thingsOn(i: number, n: number, skip?: Set<string>): Things {
     switch(o.part){
       case "waxseal": { const at = R0.waxAt || "bc", [x, y] = at === "bc" ? [W / 2, H - (R0.waxY || 84)] : at === "br" ? [W - 96, H - 86] : at === "bl" ? [96, H - 86] : at === "tr" ? [W - 80, 86] : [W / 2, H / 2], [cx, cy] = mv(x, y); wax(rel, rk, a, cx, cy, (R0.waxSize || 40) * a.s * 1.08, R0, sd); break; }
       case "emboss": aux.push(a); break;
-      case "revenue": paste.push(a); break;
+      case "revenue": { const x = R0.revenue === "tl" ? 34 : W - 34 - 50, y = 30, c = mv(x + 25, y + 31), k = mv(x - 2, y + 62 * .92); paste.push({ ...a, cx: c[0], cy: c[1] }); st.push({ ...a, cx: k[0], cy: k[1], w: 84 * a.s, h: 84 * a.s, rot: a.rot - .3, o: { id: o.id + ":消印", kind: "stamp", seed: sd, params: { cw: 84, ch: 84, alpha: .66, spec: { shape: "ring", t: ["財務府", "消印", "済"], c: "#b02a22" } } } }); break; }   // 消印は、印紙にかけて押す
       case "clip": { const x = R0.clip === "tr" ? W - 74 : R0.clip === "tc" ? W * .44 : 58, c = Math.cos(-.06), s = Math.sin(-.06); wire(rel, CLIP.map(([px, py]) => mv(x + (px * c - py * s) * 1.7, -8 + (px * s + py * c) * 1.7)), 1.75 * a.s, "#c9ccd2", 2); rk.push("clip", a.cx + "," + a.cy + "," + a.s + "," + a.rot); break; }
       case "staple": { const put = (cx: number, cy: number, t: number) => { const c = Math.cos(t) * 18, s = Math.sin(t) * 18; wire(rel, [mv(cx - c, cy - s), mv(cx + c, cy + s)], 1.15 * a.s, "#d3d6da", 2); for(const e of [-1, 1]){ const [hx, hy] = mv(cx + c * e, cy + s * e); holes.push([hx, hy, .9 * a.s]); } }; if(R0.staple === "side"){ if(o.params.box.y > H / 2) put(30, H * .7, Math.PI / 2); else put(30, H * .3, Math.PI / 2); } else put(34, 34, -Math.PI / 4); rk.push("staple", a.cx + "," + a.cy + "," + a.s + "," + a.rot); break; }
       case "binder": {

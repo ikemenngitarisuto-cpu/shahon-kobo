@@ -14,7 +14,6 @@ export interface PageJob {
   kind: KindName; paper: { key: string; U: Record<string, UVal> };
   pattern?: { key: string; color(g: G2, K: number): void; height(g: G2, K: number): void } | null;
   ink: Sheet2D; inkU: Record<string, UVal>;
-  knock?: boolean;
   paste?: Sheet2D | null;     // 紙に貼った不透明なもの（挿絵・収入印紙）
   print?: Sheet2D | null;     // 紙に刷ったもの（乗算でなじませる挿絵）
   aux?: Sheet2D | null;       // 赤：浮き出しの高さ、緑：判のかすれ（1 が中くらい）
@@ -140,7 +139,7 @@ export class Kami {
     let L = this.last;
     if(L && (L.view !== vk || L.ink !== job.ink.key)){ [L.TX, L.SP, L.SP1, L.SP2].forEach(t => X.give(t)); L = this.last = null; }
     if(!L){
-      const TX = flat("ink", job.ink), SP = X.tex(w, h, "rgba8"); X.run("sep", [SP], { TX, knock: job.knock ? 1 : 0 });
+      const TX = flat("ink", job.ink), SP = X.tex(w, h, "rgba8"); X.run("sep", [SP], { TX, paperC: job.inkU["paperC"]! });
       L = this.last = { view: vk, ink: job.ink.key, TX, SP, SP1: this.blur(SP, .55, K), SP2: this.blur(SP, 2, K) };
     }
 

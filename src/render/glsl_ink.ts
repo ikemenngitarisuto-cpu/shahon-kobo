@@ -2,9 +2,9 @@
 import { ENV, HEAD, NOISE } from "./glsl_base.js";
 
 /* 写した字を、墨と金に分ける。
-   写すときの約束：金は #00ff00、白抜き（紙の色が見える所）は #ff00ff、ほかは本当の色 */
-export const FS_SEP = HEAD + `out vec4 o; uniform sampler2D TX; uniform float knock;
-void main(){ vec4 t=textureLod(TX,uv,0.); vec3 c=t.a>.002?t.rgb/t.a:vec3(0.); float g=smoothstep(.45,.75,c.g-max(c.r,c.b)); float k=knock*clamp((min(c.r,c.b)-c.g-.25)/.70,0.,1.); o=vec4(t.a*(1.-g)*(1.-k), t.a*g, t.a*k, 1.); }`;
+   写すときの約束：金は #00ff00、ほかは本当の色。紙と同じ色で抜いた所は、墨が無いものとして扱う */
+export const FS_SEP = HEAD + `out vec4 o; uniform sampler2D TX; uniform vec3 paperC;
+void main(){ vec4 t=textureLod(TX,uv,0.); vec3 c=t.a>.002?t.rgb/t.a:vec3(0.); float e=c.g-max(c.r,c.b), g=smoothstep(.15,.28,e)*clamp((e+.12)/1.10,0.,1.); vec3 d=c-paperC; float k=smoothstep(.0,.16,length(d)); o=vec4(t.a*(1.-g)*k, t.a*g, 0., 1.); }`;
 
 export const FS_BLUR = HEAD + `out vec4 o; uniform sampler2D T; uniform vec2 dir; uniform float sig;
 void main(){ vec4 a=vec4(0.); float w=0.; int n=int(ceil(sig*2.6)); for(int i=-n;i<=n;i++){ float g=exp(-.5*float(i*i)/(sig*sig)); a+=textureLod(T,uv+dir*float(i),0.)*g; w+=g; } o=a/w; }`;
@@ -15,7 +15,7 @@ ${NOISE}
 float Hof(vec2 q){
   float p=tx(P0,q).r; vec4 a1=tx(SP1,q), a2=tx(SP2,q);
   float g=clamp(a1.g,0.,1.), G=clamp(a2.g,0.,1.), rel=1.-step(.01,tool);
-  float h=p*mix(1.,.55,smoothstep(.3,.8,g)*rel) + (1.45*smoothstep(.04,.96,g)+1.15*smoothstep(.1,1.,G))*rel;
+  float h=p*mix(1.,mix(.30,.55,rel),smoothstep(mix(.04,.3,rel),mix(.45,.8,rel),mix(G,g,rel))) + (1.45*smoothstep(.04,.96,g)+1.15*smoothstep(.1,1.,G))*rel;
   h+=tx(PT,q).a*.12;
   if(emb>0.) h+=emb*tx(EM,q).r*3.4;
   float k1=clamp(a1.r+a1.g,0.,1.), k2=clamp(a2.r+a2.g,0.,1.);
@@ -31,7 +31,7 @@ void main(){ vec2 q=uv, e=px;
 /* 紙・墨・朱・金・判（絵 13 枚）。明るさに比例する値のまま、次へ渡す */
 export const FS_COMP = HEAD + `out vec4 o;
 uniform sampler2D GEO,P0,P1,TX,SP,SP1,SP2,PT,FM,ST,STB,PRG,AUX;
-uniform vec2 PG, PS, TO, px, cell, org; uniform vec3 LK, L, goldF, glowC, haloC, carbC; uniform vec4 hole[8];
+uniform vec2 PG, PS, TO, px, cell, org; uniform vec3 LK, L, goldF, glowC, haloC, carbC, paperC; uniform vec4 hole[8];
 uniform float seed, ts, K, gutL, gutR, amb, stOn, auxOn, ptOn, fmOn, prOn, prMode, metal, glossK, wearK;
 uniform float wob, gain, fat, vary, pool, dryK, halo, typed, engr, glow, carb, runK, dots, grainK, rub;
 ${NOISE}${ENV}
@@ -46,11 +46,12 @@ void main(){
   // ---- 墨 ----
   vec2 wr=(vec2(gn(s*1.15),gn(s*1.15+40.))*.55+vec2(gn(s*2.9),gn(s*2.9+40.))*.22)*min(ts,1.)*wob/PS;
   vec4 sp=tx(SP,q+wr), s1=tx(SP1,q+wr), s2=tx(SP2,q), t=tx(TX,q+wr);
-  float ink=sp.r; if(fat!=0.) ink=mix(ink, smoothstep(.5-fat*.34-.22,.5-fat*.34+.22,s1.r+gn(s*1.3)*.10*wob), min(abs(fat)*2.,1.));
-  vec3 tc=t.a>.004?t.rgb/t.a:vec3(0.); if(sp.b>.002){ float k=clamp(sp.b/max(t.a,.002),0.,.98); tc=clamp((tc-k*vec3(1.,0.,1.))/(1.-k),0.,1.); }
+  float ink=sp.r; if(fat>0.) ink=max(ink, clamp(s1.r*(1.+fat*2.7)+gn(s*1.3)*.10*wob*step(.12,s1.r)-.05,0.,1.));
+  vec3 tc=t.a>.004?t.rgb/t.a:vec3(0.);
+  { float e=tc.g-max(tc.r,tc.b), w=smoothstep(.15,.28,e)*clamp((e+.12)/1.10,0.,.985); tc=clamp((tc-w*vec3(0.,1.,0.))/(1.-w),0.,1.); }
   if(t.a<.35&&s1.r>.02){ vec4 t2=tx(TX,q); if(t2.a>t.a) tc=t2.rgb/t2.a; }
   vec3 ic=lin(tc); float Lc=lumi(ic), Lp=max(lumi(alb),.002), mx=max(tc.r,max(tc.g,tc.b)), mn=min(tc.r,min(tc.g,tc.b)), sat=(mx-mn)/max(mx,.001);
-  float opq=max(smoothstep(.80,1.35,Lc/Lp), smoothstep(.45,.75,sat)*smoothstep(.010,.05,Lc));
+  float opq=max(smoothstep(.95,1.5,Lc/Lp), smoothstep(.45,.75,sat)*smoothstep(.010,.05,Lc))*smoothstep(.03,.14,length(tc-paperC));
   float load=1.+vary*(-.07+.34*fbm(s/46.,3)+.16*gn(s/9.));
   if(typed>0.){ vec2 ce=floor((u-org)/cell); float hc=h1(ce+5.); load=mix(load,.66+.52*hc+.30*gn(s/3.),typed); }
   float poolA=clamp((ink-s1.r)*2.2,0.,1.)*pool;
@@ -58,27 +59,28 @@ void main(){
   if(grainK>0.){ float wg=.5+gn(vec2(s.x/26.+fbm(s/40.,2)*1.5,s.y/1.15))*.9+gn(s*1.4)*.25; dry=max(dry,smoothstep(.60,.95,wg)*grainK); }
   if(dots>0.){ float dn=gn(s*2.1)*.9+gn(s*3.7)*.6*smoothstep(1.,3.,K); dry=max(dry,smoothstep(.16,.52,dn)*dots); }
   float D=(ink*(load*(1.-dry)+.34*poolA) + halo*s2.r*(1.-ink))*gain; if(engr>0.) D=mix(D,(s1.r*.62+.20*s2.r)*gain,engr);
-  vec3 kI=-log(max(ic,.004)); if(ink<.02) kI=-log(max(haloC,.004));
-  if(carb>0.){ float cb=tx(SP1,q-vec2(.8,.6)/PS).r; col*=exp(log(max(carbC,.004))*cb*(1.-ink)*.55*carb); }
-  if(runK>0.){ float rn=0.; for(int i=1;i<=7;i++){ float d=float(i); rn+=tx(SP1,q-vec2(gn(s*.4+d)*.7,d*(1.1+.8*vn(s/9.)))/PS).r*exp(-d*.42); } col*=exp(-kI*rn*.13*runK); }
-  col=mix(col*exp(-kI*D*vec3(.92,1.,1.06)*(1.-opq)), ic*(.98+.26*fbm(s/11.,3)*vary+.0)*(1.-.18*clamp((ink-s1.r)*2.,0.,1.)*pool), clamp(ink*load*(1.-dry*.8)*1.02*gain,0.,1.)*opq);
+  vec3 kI=-log(clamp(ic/max(lin(paperC),.02),.004,1.)); if(ink<.02) kI=-log(max(haloC,.004));
+  if(carb>0.){ float cb=tx(SP1,q-vec2(.8,.6)/PS).r; col*=exp(log(max(carbC,.004))*cb*(1.-ink)*.95*carb); }
+  if(runK>0.){ float rn=0.; for(int i=1;i<=7;i++){ float d=float(i); rn+=tx(SP1,q-vec2(gn(s*.4+d)*.7,d*(1.1+.8*vn(s/9.)))/PS).r*exp(-d*.42); } col*=exp(-kI*rn*.21*runK); }
+  float opc=clamp(ink*load*(1.-dry*.8)*1.02*mix(gain,1.,step(.5,engr)),0.,1.); opc=mix(1.-pow(1.-opc,1.9),opc,smoothstep(.7,1.4,Lc/Lp));
+  col=mix(col*exp(-kI*D*vec3(.92,1.,1.06)*(1.-opq)), ic*(.98+.26*fbm(s/11.,3)*vary+.0)*(1.-.18*clamp((ink-s1.r)*2.,0.,1.)*pool), opc*opq);
   if(rub>0.) col=mix(col, alb*(.55+.5*fbm(s/5.,4)), ink*rub*smoothstep(.15,.5,fbm(s/7.,4)+.15));
   // ---- 光 ----
   float nl=max(dot(N,L),0.)/L.z; float sh=amb+(1.-amb)*nl*(1.-.85*shd); sh*=1.-.12*shd;
-  float g1=clamp(s1.g,0.,1.), G=clamp(sp.g,0.,1.), Gw=clamp(s2.g,0.,1.);
+  float g1=clamp(s1.g,0.,1.), Gw=clamp(s2.g,0.,1.), thin=1.-smoothstep(.35,.95,Gw), lite=smoothstep(.12,.45,Lp), G=clamp(sp.g,0.,1.); G=mix(G,1.-pow(1.-G,1.7),thin*lite);
   vec2 so=-L.xy/L.z*1.25/PS; float cs=clamp(tx(SP1,q-so).g,0.,1.); col*=1.-.34*smoothstep(.12,.9,cs)*(1.-G);
-  col*=mix(vec3(1.),vec3(.40,.31,.24),smoothstep(.10,.42,g1)*(1.-G)*.62);
+  col*=mix(vec3(1.),vec3(.36,.27,.20),smoothstep(mix(.10,.05,thin),mix(.42,.34,thin),g1)*(1.-G)*(.62+.30*thin*lite));
   col*=sh;
   // ---- 地の照り（革・石・鉄・絹・蝋） ----
-  if(sheen>.004||glossK>0.){ float g=sheen*(1.-.6*ink)+glossK; vec3 Rg=reflect(vec3(0.,0.,-1.),N); vec3 Eg=env(Rg); float hl=pow(max(dot(Rg,LK),0.),22.); if(metal>.5) col=mix(col, alb*(Eg*1.9+.10)*(1.-ink*.85*(1.-opq))+col*.25, .80*min(sheen,1.)); else col+=g*(Eg*.035+vec3(1.,.95,.88)*hl*.16)*(1.-.7*shd); }
+  if(sheen>.004||glossK>0.){ float g=sheen*(1.-.6*ink)+glossK; vec3 Rg=reflect(vec3(0.,0.,-1.),N); vec3 Eg=env(Rg); float hl=pow(max(dot(Rg,LK),0.),22.); if(metal>.5) col=mix(col, alb*(Eg*1.9+.10)+col*.25, .80*min(sheen,1.)*(1.-ink)*(1.-.6*s1.r)); else col+=g*(Eg*.035+vec3(1.,.95,.88)*hl*.16)*(1.-.7*shd); }
   // ---- 光る字 ----
   if(glow>0.){ float gl=.62*s1.r+.9*s2.r; vec3 gc=glowC; col+=gc*glow*(.10*s1.r+.34*s2.r*(1.-ink*.6)); col=mix(col, ic*1.05+gc*.30, ink*glow*.85); col+=gc*gl*glow*.05; }
   // ---- 金 ----
   if(G>.002){
     vec3 n2=N; n2.xy+=vec2(fbm(s/17.,3),fbm(s/17.+50.,3))*.34+vec2(fbm(s/4.2,2),fbm(s/4.2+50.,2))*.17+vec2(gn(s*1.9),gn(s*1.9+9.))*.045; n2=normalize(n2);
-    vec3 R=reflect(vec3(0.,0.,-1.),n2); vec3 E=env(R)+env(normalize(R+vec3(.10,.06,0.)))*.35; vec3 gd=lin(goldF)*E*1.02;
+    vec3 R=reflect(vec3(0.,0.,-1.),n2); vec3 E=env(R)+env(normalize(R+vec3(.10,.06,0.)))*.35; vec3 gd=lin(goldF)*(E*1.02+.30*smoothstep(.80,1.,Gw));
     float fold=smoothstep(.985,1.,1.-abs(gn(s/9.+fbm(s/22.,2)*2.)))*.5; gd*=1.-.28*fold;
-    float wn=fbm(s/5.5,4)+.35*fbm(s/40.,2), thin=1.-smoothstep(.35,.95,Gw); float ws=smoothstep(.27,.40,wn+.10*(1.-smoothstep(.55,1.,s1.g))*(1.-thin)-.10*thin); gd=mix(gd, lin(vec3(.50,.22,.13))*sh, ws*.80);
+    float wn=fbm(s/5.5,4)+.35*fbm(s/40.,2); gd=mix(gd, lin(goldF)*mix(.92,.40,lite), .62*thin); float ws=(1.-.6*thin)*smoothstep(.27,.40,wn+.10*(1.-smoothstep(.55,1.,s1.g))*(1.-thin)-.10*thin); gd=mix(gd, lin(vec3(.50,.22,.13))*sh, ws*.80);
     col=mix(col,gd,G); }
   // ---- 判 ----
   if(stOn>.5){ vec4 st=tx(ST,q+wr*.6/max(wob,.2)), sb=tx(STB,q); if(st.a>.004){ vec3 c=lin(st.rgb/st.a); float m=st.a, mb=sb.a;

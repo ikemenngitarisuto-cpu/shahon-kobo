@@ -8,7 +8,7 @@ import { Book } from "../layout/book.js";
 import { Heads } from "../parts/heads.js";
 import { Orn, svgURL } from "../parts/ornaments.js";
 import { dropcapArt } from "./dropcap.js";
-import { GOLD, KNOCK, isGold, mapSVG } from "./svgmap.js";
+import { GOLD, isGold, mapSVG } from "./svgmap.js";
 import type { G2 } from "./kami.js";
 
 const B = Book as any, H = Heads as any, O = Orn as any;
@@ -55,10 +55,10 @@ export class Mirror {
   id(b: Element){ let v = this.ids.get(b); if(!v){ v = ++this.nId; this.ids.set(b, v); } return v; }
 
   /* ---------- 装い ---------- */
-  /** 色と字体と枠の線画を、写し取りの約束の色にして当てる */
+  /** 色と字体と枠の線画を、写し取りの約束の色（金だけ特別な色）にして当てる */
   style(gold: Golds): string {
     const v = B.varsFor(S) as Record<string, string>, cls = (B.classesFor(S, "printing cap") as string) + (S.dc3 ? " dc3" : ""), paper = (S.paper && S.paper.base) || "#e7dab9";
-    const o: Record<string, string> = { ...v, "--gold-c": GOLD, "--gold": `linear-gradient(${GOLD},${GOLD})`, "--paper-c": KNOCK, "--ink-halo": "transparent", "--glow": "transparent", "--glow-soft": "transparent" };
+    const o: Record<string, string> = { ...v, "--gold-c": GOLD, "--gold": `linear-gradient(${GOLD},${GOLD})`, "--ink-halo": "transparent", "--glow": "transparent", "--glow-soft": "transparent" };
     if(gold.ink) o["--ink"] = o["--ink-soft"] = GOLD; if(gold.rubric) o["--rubric"] = o["--rubric-soft"] = GOLD; if(gold.frame) o["--frame"] = GOLD; if(gold.accent) o["--accent"] = GOLD;
     const dv = O.divider(S.divider, S.accent) as string, dvv = O.dividerV(S.divider, S.accent) as string, dc = O.hasDropBG(S.dropcap) ? dropcapArt(S.dropcap, S.rubric, S.accent, paper) || (O.dropcapBG(S.dropcap, S.rubric, S.accent, paper) as string) : "";
     const U = (s: string, g: boolean) => s ? `url("${svgURL(mapSVG(s, { paper, gold: g }))}")` : "none";

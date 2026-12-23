@@ -44,11 +44,11 @@ export function paperLook(R: Recipe, X: { w: number; h: number; seed: number; th
   const soft = kind === "wove" ? .60 : kind === "washi" || kind === "silk" ? .55 : 1;     // 新しい紙ほど、焼けやしみは控えめに
   const burnT = kind === "leather" ? "#e4d8c8" : kind === "clay" || kind === "stone" ? "#b8ac9c" : mix(R["burnC"] || "#6b4a1e", "#b08040", .4);
   // 飲みものの輪じみ：しみの多い装丁の、いくつかの丁にだけ
-  const rnd = rng(hashStr("ring" + X.seed + ":" + page)), rings: number[][] = [[0, 0, 0, 0], [0, 0, 0, 0]], st = +R["stains"] || 0;
+  const rnd = rng(hashStr("ring" + X.seed + ":" + page + (X.theme || ""))), rings: number[][] = [[0, 0, 0, 0], [0, 0, 0, 0]], st = +R["stains"] || 0;
   if(st >= .14){ const n = st >= .29 ? 2 : 1; for(let i = 0; i < n; i++){ if(page > 0 && rnd() < .45) continue; const lr = rnd() < .5, r = 44 + rnd() * 26; rings[i] = [(lr ? .10 + rnd() * .26 : .64 + rnd() * .28) * W, (rnd() < .35 ? .03 + rnd() * .15 : .66 + rnd() * .32) * H, r, Math.min(1, .45 + st * 1.2) * (i ? .8 : 1) * g]; } }
   const U: Record<string, UVal> = {
     seed, edge: e.n, deckle: e.deckle, inset: e.inset, base: rgb(base), tint: rgb(tint), burnC: rgb(burnT), foxC: rgb(R["foxC"] || "#7a5a3a"), stainC: rgb(R["stainC"] || mix(tint, "#3a2410", .5)), markC: rgb(R["barkC"] || "#2a241f"),
-    mottle: cap(sat(+R["mottle"] || .12, 3.8, 1.1) * (kind === "wove" ? .72 : 1)), burn: cap(sat(+R["burn"] || 0, 4.2, 1.15) * soft * (dark ? .55 : 1)), foxA: cap(sat(+R["fox"] || 0, 5.7, 1) * soft), scorch: Math.min(1, (+R["scorch"] || 0) * 1.1 * g) || (e.n === 4 ? .8 : 0),
+    mottle: cap(sat(+R["mottle"] || .12, 3.8, 1.1) * (kind === "wove" ? (dark ? 1.15 : .72) : 1)), burn: cap(sat(+R["burn"] || 0, 4.2, 1.15) * soft * (dark ? .55 : 1)), foxA: cap(sat(+R["fox"] || 0, 5.7, 1) * soft), scorch: Math.min(1, (+R["scorch"] || 0) * 1.1 * g) || (e.n === 4 ? .8 : 0),
     grain: (.62 + Math.min(1, (+R["grain"] || .2) * 1.7) * .75) * (kind === "wove" ? .9 : 1), fiber: Math.min(1, (+R["fibers"] || 0) * 2.2), laid: Math.min(1, (+R["laid"] || 0) * 2.1) * g, rough, vein: Math.min(1, (+R["veins"] || 0) * 3), kozo: Math.min(1, +R["kozo"] || 0),
     amt: Math.min(1.1, +(R["papyrus"] || R["silk"] || R["bark"] || R["palm"] || .8)), polish: L5.polish != null ? L5.polish : 0, size: +R["scaleSize"] || 30, inner: R["scaleInner"] == null ? .32 : +R["scaleInner"], rivet: R["rivets"] ? 1 : 0,
     crease: sat(+R["creases"] || 0, 6, 1.2) * g, fold: (+R["trifold"] || 0) * g, wrk: (+R["wrinkles"] || 0) * g, sunf: +R["sunfade"] || 0, ring1: rings[0]!, ring2: rings[1]!
@@ -61,9 +61,9 @@ export function paperLook(R: Recipe, X: { w: number; h: number; seed: number; th
 interface InkLook { wob: number; gain: number; fat: number; vary: number; pool: number; dryK: number; halo: number; typed: number; engr: number; press: number; glow: number; carb: number; runK: number; dots: number; grainK: number; rub: number; tool: number; }
 const Z: InkLook = { wob: .4, gain: 1, fat: 0, vary: .5, pool: .55, dryK: .5, halo: .02, typed: 0, engr: 0, press: 0, glow: 0, carb: 0, runK: 0, dots: 0, grainK: 0, rub: 0, tool: 0 };
 export const INK: Record<string, Partial<InkLook>> = {
-  "": {}, bleed: { wob: 1, vary: 1, pool: 1, dryK: 1, halo: .085 }, heavy: { wob: 1.2, fat: .26, vary: .85, pool: .7, dryK: .8, halo: .14, gain: 1.06 }, faded: { wob: .9, gain: .74, vary: 1.35, pool: .8, dryK: 1.5, halo: .05 },
+  "": {}, bleed: { wob: 1, vary: 1, pool: 1, dryK: 1, halo: .085 }, heavy: { wob: 1.2, fat: .20, vary: .85, pool: .7, dryK: .8, halo: .14, gain: 1.06 }, faded: { wob: .9, gain: .74, vary: 1.35, pool: .8, dryK: 1.5, halo: .05 },
   sumi: { wob: .8, fat: .10, vary: 1.6, pool: 1.5, dryK: .9, halo: .04 }, gold: { wob: .6, vary: .8 }, glow: { wob: .5, glow: 1, vary: .4, halo: 0 }, engrave: { wob: .5, engr: 1, gain: .62, halo: 0 },
-  woodblock: { wob: .7, fat: .16, vary: .8, pool: 1.1, dryK: .7, grainK: .85, press: .6, halo: .02 }, carbon: { wob: 1.1, gain: .88, vary: 1, pool: .3, dryK: 1.1, halo: .05, carb: 1 }, run: { wob: 1.2, vary: 1.1, pool: .8, dryK: .7, halo: .12, runK: 1 },
+  woodblock: { wob: .7, fat: .16, vary: .8, pool: 1.1, dryK: .7, grainK: .85, press: .6, halo: .02 }, carbon: { wob: 1.1, gain: 1, vary: 1, pool: .3, dryK: 1.1, halo: .05, carb: 1 }, run: { wob: 1.2, vary: 1.1, pool: .8, dryK: .7, halo: .12, runK: 1 },
   rubbing: { wob: .9, vary: .7, pool: .2, dryK: 1.2, halo: 0, rub: .35 }, typed: { wob: .6, vary: .6, pool: .7, dryK: .8, typed: .55, press: .7, halo: .03 }, mimeo: { wob: .8, fat: .14, vary: .8, pool: .4, dryK: .6, halo: .05, dots: .75 }
 };
 export interface TextLook { ink: string; rubric: string; accent: string; frameC: string; inkfx: string; hdfx: string; glow?: string; fs: number; lh: number; ls: number; gutter?: number; bind?: string; wear?: number; theme?: string; }

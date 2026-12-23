@@ -1,8 +1,8 @@
 /* 4.2 の線画（枠・頭書き・飾り罫・頭文字の地）を、写し取りの約束の色に直す。
-   金は #00ff00、紙の色で抜いた所は #ff00ff。ほかの色はそのまま（その色の墨や絵具になる） */
+   金は #00ff00。ほかの色はそのまま（その色の墨や絵具になる）。紙と同じ色で抜いた所は、描くときに墨の無い所として扱う */
 import { hexRgb } from "../base/util.js";
 
-export const GOLD = "#00ff00", KNOCK = "#ff00ff";
+export const GOLD = "#00ff00";
 
 export function hsv(hex: string): [number, number, number] {
   const [r, g, b] = (hexRgb(hex) as number[]).map(v => v / 255) as [number, number, number];
@@ -34,7 +34,7 @@ export function mapSVG(svg: string, opt: { paper: string; gold: boolean; metal?:
     const l = c.toLowerCase();
     if(l === "none" || l.startsWith("rgba") || l === "transparent") return c;
     const u = l.match(/^url\(#(.+)\)$/); if(u) return grads.get(u[1]!) ? GOLD : c;
-    if(l === paper) return KNOCK;
+    if(l === paper) return c;
     if(opt.gold && (isGold(l) || goldShade(l))) return GOLD;
     return c;
   };

@@ -479,7 +479,7 @@ figure.fig{
 .book.vert .flow table.tbl{writing-mode:horizontal-tb; width:auto; max-width:none;}
 
 /* ---------- 写し取り（v5 の描く仕組みへ渡す字） ----------
-   字は約束の色で写す：金は #00ff00、紙の色で抜く所は #ff00ff、ほかは本当の色。
+   字は約束の色で写す：金は #00ff00、ほかは本当の色。
    影・光・にじみは計算で付けるので、ここでは外す */
 .book.cap, .book.cap *, .book.cap *::before, .book.cap *::after{text-shadow:none !important;}
 .book.cap .sheet{background:none !important; box-shadow:none !important; overflow:visible;}

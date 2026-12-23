@@ -66,7 +66,7 @@ export function patternOf(R: Recipe, W: number, H: number, seed: number, geo: an
     color(g: G2){
       for(const n of names){ g.save(); COLOR[n]!.draw(g, X(n), R[n]); g.restore(); }
       for(const n of dust){ const d = DUST[n]!; g.save(); d.draw(g, X(n), R[n], R[d.color] || d.def); g.restore(); }
-      if(wh){ const w = worm(X("worm"), wh); g.lineCap = g.lineJoin = "round"; for(const t of w.tracks){ g.strokeStyle = mix(base, "#fff8e8", .4); g.globalAlpha = .6; g.lineWidth = t.w; line(g, t.pts); } g.globalAlpha = 1; }
+      if(wh){ const w = worm(X("worm"), wh); g.lineCap = g.lineJoin = "round"; for(const t of w.tracks){ g.strokeStyle = mix(base, "#fff8e8", .4); g.globalAlpha = .34; g.lineWidth = t.w; line(g, t.pts); } g.globalAlpha = 1; }
     },
     height(g: G2, K: number){
       const mark = (h: number, matte: number, draw: (q: G2) => void) => {

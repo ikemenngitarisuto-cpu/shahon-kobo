@@ -48,7 +48,7 @@ export class Pages {
       draw: (g: G2) => { if(dust) dust.draw(g); if(still) g.drawImage(still, 0, 0, S.w, S.h); else m.draw(g, i); for(const f of fr2) drawFigFrame(g, f); for(const f of front) eraseUnder(g, f); if(th.ink) th.ink.draw(g); }
     };
     const job: PageJob = {
-      W: S.w, H: S.h, kind, paper: { key: pl.key, U: pl.U }, pattern: pat, ink, inkU: { ...il.U }, knock: true, light: { ts },
+      W: S.w, H: S.h, kind, paper: { key: pl.key, U: pl.U }, pattern: pat, ink, inkU: { ...il.U, paperC: pl.U["base"]! }, light: { ts },
       paste: paste.length || th.paste ? { key: paste.map(f => f.key).join() + "|" + (th.paste ? th.paste.key : ""), draw: g => { if(th.paste) th.paste.draw(g); for(const f of paste) drawFig(g, f); } } : null,
       print: print.length || sh.length ? { key: print.concat(sh).map(f => f.key).join(), draw: g => { for(const f of sh) drawFigShadow(g, f); g.globalCompositeOperation = "multiply"; for(const f of print) drawFig(g, f); } } : null,
       aux: th.aux, stamps: th.stamps, holes, relief: relief.length ? { key: rkey, list: relief } : null,
