@@ -1,24 +1,22 @@
 {
   "name": "shahon-kobo",
-  "version": "4.2.1",
+  "version": "5.0.0-trial.1",
   "private": true,
   "description": "写本工房 — ファンタジー古書風の文書エディタ",
   "scripts": {
     "build": "node tools/build.js",
-    "lint": "node tools/lint.js",
+    "check": "node tools/check.js",
     "test": "node tools/build.js && node test/run.js",
-    "test:unit": "node test/run.js unit",
-    "test:ui": "node test/run.js ui",
-    "golden": "node tools/golden.js",
-    "perf": "node tools/perf.js",
-    "manual": "node tools/build.js && node tools/manual/build.js",
-    "catalog": "node tools/build.js && node tools/catalog.js",
+    "accept": "node test/accept/run.js",
+    "catalog": "node tools/catalog.js",
     "dist": "node tools/build.js && python3 tools/dist.py"
   },
   "devDependencies": {
     "@sparticuz/chromium": "148.0.0",
-    "puppeteer-core": "^24.43.1",
+    "esbuild": "0.28.2",
     "eslint": "^10.15.0",
-    "globals": "^17.14.0"
+    "globals": "^17.14.0",
+    "puppeteer-core": "^24.43.1",
+    "typescript": "6.0.3"
   }
 }

@@ -38,10 +38,12 @@ async function openApp(opt = {}){
     if(m.type() === "error") errs.push("console.error: " + m.text());
     if(opt.log && m.type() === "log") console.log("  [page] " + m.text());
   });
-  const html = opt.html || path.join(ROOT, "dist", "grimoire_writer.html");
+  const html = opt.html || path.join(ROOT, "dist", "shahon.html");
   if(opt.beforeLoad) await opt.beforeLoad(p);
   await p.goto("file://" + html + (opt.q || ""), { waitUntil: "load" });
   await sleep(opt.wait == null ? 900 : opt.wait);
+  // 部品は 1 つの包みの中で動くので、試験からは Grimoire._ を通してのぞく
+  await p.evaluate(() => { const I = window.Grimoire && Grimoire._; if(I) for(const k of Object.keys(I)) if(!(k in window)) window[k] = I[k]; });
   // 「前回の続き」などの問いかけは閉じる
   await p.evaluate(() => { const b = document.getElementById("cfNo"); if(b) b.click(); });
   // 最初の画面（白紙／文例／最近）は、試験では閉じておく（出るのを待ってから）

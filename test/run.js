@@ -29,7 +29,7 @@ function makeT(name, log){
     if(!fs.existsSync(dir)) continue;
     for(const f of fs.readdirSync(dir).filter(f => f.endsWith(".js")).sort()) if(!filter || f.includes(filter)) files.push(path.join(dir, f));
   }
-  const html = path.join(ROOT, "dist", "grimoire_writer.html");
+  const html = path.join(ROOT, "dist", "shahon.html");
   if(!fs.existsSync(html)){ console.error("先に npm run build を"); process.exit(2); }
   const br = await launch();
   let pass = 0, fail = 0;

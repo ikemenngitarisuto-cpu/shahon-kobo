@@ -1,0 +1,35 @@
+/* 試験が中をのぞくための一式 */
+import { Fonts } from "./fonts.js";
+import { Gallery } from "./gallery.js";
+import { Help } from "./help.js";
+import { Rail, Status } from "./misc.js";
+import { Panel } from "./panel.js";
+import { Shelf } from "./shelf.js";
+import { Start } from "./start.js";
+import { Keys, Ribbon, UI } from "./ui.js";
+import { $, $$, Bus, Prefs, h } from "../base/dom.js";
+import { late } from "../base/late.js";
+import { Bridge } from "../doc/bridge.js";
+import { Hist, Sel } from "../doc/history.js";
+import { IO } from "../doc/io.js";
+import { TextIO } from "../doc/text.js";
+import { World } from "../doc/world.js";
+import { Edit, Fmt } from "../edit/editing.js";
+import { Figures } from "../edit/figures.js";
+import { Find } from "../edit/find.js";
+import { HeadEdit } from "../edit/headedit.js";
+import { Objs } from "../edit/objects.js";
+import { TableBar } from "../edit/tablebar.js";
+import { Tables } from "../edit/tables.js";
+import { Book } from "../layout/book.js";
+import { BUNREI } from "../parts/bunrei.js";
+import { Heads } from "../parts/heads.js";
+import { Orn } from "../parts/ornaments.js";
+import { Paper } from "../parts/paper.js";
+import { PaperParts } from "../parts/paper_parts.js";
+import { DEF, PAGE_SIZES, S, SAMPLE_HTML, SEED_TEXT, THEMES, THEME_MAP, applyWay, mixId, mixTheme, themeById, themeIntoS, waysOf } from "../parts/themes.js";
+import { Export, Zip } from "../render/export.js";
+import { PaperWorker } from "../render/paper_worker.js";
+
+const Inside = { $, $$, h, S, DEF, World, Book, Edit, Fmt, Figures, Tables, TableBar, Hist, IO, TextIO, Export, Zip, Paper, PaperParts, PaperWorker, Orn, Heads, Gallery, Panel, Sel, THEMES, THEME_MAP, themeById, themeIntoS, applyWay, waysOf, mixTheme, mixId, PAGE_SIZES, SEED_TEXT, SAMPLE_HTML, BUNREI, Prefs, Bus, Objs, HeadEdit, UI, Ribbon, Keys, Shelf, Rail, Status, Start, Fonts, Find, Help, Bridge, late };
+export { Inside };
