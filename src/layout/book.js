@@ -17,6 +17,20 @@ const Book = (() => {
   };
 
   /* ---------- 見た目の変数 ---------- */
+  /* 欧字の字体の、大文字の背の割合（頭文字を 3 行分にぴったり合わせるため） */
+  const inks = new Map(); let inkCx = null;
+  function inkOf(font, ch){
+    const k = ch + font; if(!inks.has(k)){ inkCx = inkCx || document.createElement("canvas").getContext("2d"); inkCx.font = "200px serif"; inkCx.font = "200px " + font; const m = inkCx.measureText(ch); inks.set(k, { a: m.actualBoundingBoxAscent / 200, d: Math.max(0, m.actualBoundingBoxDescent / 200), l: m.actualBoundingBoxLeft / 200, r: m.actualBoundingBoxRight / 200, w: m.width / 200 }); }
+    return inks.get(k);
+  }
+  Bus.on("fonts", () => inks.clear());
+  /* 欧字の頭文字の大きさ（3 行分の高さを 1 として）と、右の空き・横のずらし・上の空き。Q のように尾の長い字は、尾まで含めて収める */
+  const BOXED = new Set(["boxed", "gilded", "ornate", "knot", "floral", "deco", "nouveau", "carved", "seal"]);
+  function fitInitial(ch){
+    const m = inkOf(S.lt, ch), H = inkOf(S.lt, "H").a, cap = H > .4 && H < 1 ? H : .68, tail = m.d > .12, all = tail ? m.a + m.d : cap;
+    if(!BOXED.has(S.dropcap)) return { ic: 1 / all, ir: Math.max(0, m.r - m.w), ix: 0, iy: 0 };
+    const k = Math.min((tail ? .72 : .62) / all, .78 / Math.max(.1, m.l + m.r)); return { ic: k, ir: 0, ix: m.w - m.r + m.l, iy: (1 - k * all) / 2 };
+  }
   function quoteCSS(s){ return '"' + String(s == null ? "" : s).replace(/\\/g, "\\\\").replace(/"/g, '\\"') + '"'; }
   /* 経年を通した紙（age 1 は装丁のまま） */
   function paperFor(X){ return Paper.aged(X.paper || {}, X.age == null ? 1 : X.age); }
@@ -430,6 +444,30 @@ const Book = (() => {
     return h ? h.textContent.trim().replace(/\s+/g, " ") : "";
   }
 
+  /* 5 の組み方の仕上げ。どちらも画面だけの印で、原稿には残さない
+     data-ic・ir・ix・iy：頭文字がラテン文字。大文字の背をちょうど 3 行分に合わせる（和字は字の箱で合わせる）
+     data-tk：頭文字のある段落は、ブラウザが最後の行を整えてくれない。最後の行が 1〜2 字なら、字の間をほんの少し変えて避ける */
+  const LATIN = /^[A-Za-z0-9&\u00c0-\u024f\u0370-\u03ff\u0400-\u04ff]$/, tuned = new WeakMap();
+  const lonely = p => {
+    const w = document.createTreeWalker(p, NodeFilter.SHOW_TEXT), L = []; let n; while((n = w.nextNode())) if(n.nodeValue.trim() && !n.parentElement.closest("rt, .dropcap")) L.push(n);
+    let left = 3; const at = [], r = document.createRange();
+    for(let i = L.length - 1; i >= 0 && left; i--) for(let k = L[i].nodeValue.length - 1; k >= 0 && left; k--){ if(/\s/.test(L[i].nodeValue[k])) continue; r.setStart(L[i], k); r.setEnd(L[i], k + 1); const b = r.getBoundingClientRect(); at.push(b); left--; }
+    return at.length === 3 && Math.abs(at[2].bottom - at[0].bottom) > at[0].height * .8;
+  };
+  const TIDY = ["data-ic", "data-ir", "data-ix", "data-iy", "data-tk"];
+  function untidy(box){ box.querySelectorAll("[data-ic], [data-tk]").forEach(e => { for(const a of TIDY) e.removeAttribute(a); }); }
+  function tidy(){
+    const on = S.k5 && !B.vert && S.dropcap !== "none"; if(!on){ untidy(B.flow); return; }
+    let soon = false; const cb = Date.now() - (B.lastInputAt || 0) < 2500 ? caretBlock() : null;
+    for(const d of B.flow.querySelectorAll(":scope > p > .dropcap")){
+      const c = d.textContent.trim(), p = d.parentElement, f = LATIN.test(c) ? fitInitial(c) : null; for(const a of ["ic", "ir", "ix", "iy"]){ const v = f && f[a] ? f[a].toFixed(3) : null; if(d.getAttribute("data-" + a) !== v) v == null ? d.removeAttribute("data-" + a) : d.setAttribute("data-" + a, v); }
+      const key = [p.textContent, S.w, S.mx, S.cols, S.fs, S.ls, S.lh, S.jp, S.lt, S.dropcap, p.className].join("|"); if(tuned.get(p) === key) continue; if(p === cb){ soon = true; continue; }
+      p.removeAttribute("data-tk"); if(lonely(p)){ let ok = false; for(const t of ["1", "2", "3", "4"]){ p.setAttribute("data-tk", t); if(!lonely(p)){ ok = true; break; } } if(!ok) p.removeAttribute("data-tk"); } tuned.set(p, key);
+    }
+    B.flow.querySelectorAll(":scope > p[data-tk]").forEach(p => { if(!p.querySelector(":scope > .dropcap")) p.removeAttribute("data-tk"); });
+    if(soon) requestLayout(2600);
+  }
+
   /* ---------- 組版の一巡 ---------- */
   let layoutT = null;
   function layoutNow(){
@@ -437,6 +475,7 @@ const Book = (() => {
     if(!B.ready) return;
     geometry(); _cg = null;
     if(!B.composing){
+      tidy();
       fixBreaks();
       const folded = collapseGaps();
       // 打っている最中に空行が畳まれたら、一度だけ理由を知らせる
@@ -650,7 +689,8 @@ const Book = (() => {
     B.flow.addEventListener("focusout", () => { if(B.composing) setTimeout(() => { if(B.composing && document.activeElement !== B.flow){ B.composing = false; Bus.emit("compositionLost"); } }, 0); });
     B.desk.addEventListener("scroll", rafOnce(() => { updateCurrent(); Bus.emit("scroll"); }), { passive: true });
     document.addEventListener("selectionchange", rafOnce(updateCurrent));
-    window.addEventListener("resize", debounce(() => { if(Prefs.get("zoomMode", "page") !== "manual") fitZoom(); Bus.emit("resize"); }, 120));
+    // 机の広さが変わったら（窓・字の大きさ・左右の欄の出し入れ）、合わせ直す
+    new ResizeObserver(debounce(() => { if(Prefs.get("zoomMode", "page") !== "manual") fitZoom(); Bus.emit("resize"); }, 120)).observe(B.desk);
     // 余白のクリックで、その丁の文字へ
     B.sheets.addEventListener("mousedown", e => {
       if(e.button !== 0) return;
@@ -661,7 +701,7 @@ const Book = (() => {
 
   Object.assign(B, {
     init, varsFor, classesFor, boutenURL, applyVars, ornamentVars, applyOrnaments, applyStyle, applyTextures, geometry, posOf, measure, syncSheets,
-    layoutNow, requestLayout, quick, fitZoom, setZoom, anchorScroll, currentPage, updateCurrent, scrollToPage, revealCaret,
+    layoutNow, requestLayout, untidy, quick, fitZoom, setZoom, anchorScroll, currentPage, updateCurrent, scrollToPage, revealCaret,
     toBook, toClient, caretFromPoint, placeCaretNear, pageDigest, isBlankP, isBrk, caretBlock, variantOf, sideOf,
     geoFor, recipeNeedsGeo, paperFor, progAlpha, liveK, docTitle, viewClasses, flowRect, inFree, insetsFor, frameMin
   });

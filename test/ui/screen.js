@@ -1,11 +1,12 @@
-// v4.1〜4.2 で足したもの：最初の画面と文例、探す・置き換える、小見出しの番号、書き込み、書き出しの追加、見本棚、書き出す前の点検
+// 画面ごとの試験：開く画面と文例、探す・置き換える、小見出しの番号、書き込み、書き出しの種類、見本棚、書き出す前の点検、帯と右の欄
 const W = ms => new Promise(r => setTimeout(r, ms));
 module.exports = [
   { name: "起動すると最初の画面が出て、文例から始められる", opt: { keepStart: true }, run: async ({ p }, t) => {
-    t.ok(await p.evaluate(() => !!document.querySelector(".start")), "最初の画面が出ている");
+    await p.waitForSelector(".start .stc", { timeout: 5000 });
+    t.ok(await p.evaluate(() => document.querySelectorAll(".start .stc").length >= 13), "文例が並んでいる");
     const r = await p.evaluate(async () => {
-      const b = BUNREI.find(x => x.id === "ringi");
-      Start.applyBunrei(b); await new Promise(r => setTimeout(r, 400));
+      const card = Array.from(document.querySelectorAll(".start .stc")).find(c => c.querySelector("b").textContent === "稟議書");
+      card.querySelector(".go").click(); await new Promise(r => setTimeout(r, 400));
       const { S, Book } = Grimoire._;
       return { theme: S.theme, maru: (Book.flow.textContent.match(/○○/g) || []).length, start: !!document.querySelector(".start") };
     });
@@ -17,7 +18,7 @@ module.exports = [
       const { Gallery, IO, Book, Edit, S, Hist } = Grimoire._;
       IO.newDoc(); Gallery.apply("privy", true, "", 1);
       Book.flow.innerHTML = "<p>灰の都の灰色の塔。</p><p>灰は降る。</p>"; Edit.normalizeFlow(); Hist.reset();
-      S.head.fields = Object.assign({}, S.head.fields, { r2: "灰の間" });
+      S.head.fields = Object.assign({}, S.head.fields, { r2: "灰の間" }); Hist.note(); Hist.commit();
       await new Promise(r => setTimeout(r, 100));
       Find.open(true); Find.search("灰");
       const n = document.querySelector(".fdrep") ? 1 : 0;
@@ -91,7 +92,7 @@ module.exports = [
     const r = await p.evaluate(async () => {
       const { IO, Gallery, S, Hist, UI } = Grimoire._;
       IO.newDoc(); Gallery.apply("parchment", true, "", 1); Hist.reset();
-      const jp0 = S.jp, paper0 = JSON.stringify(S.paper);
+      const flat = o => JSON.stringify(Object.entries(o).sort()), jp0 = S.jp, paper0 = flat(S.paper);
       Gallery.open(); await new Promise(r => setTimeout(r, 400));
       const count = () => document.querySelectorAll(".gallery .gcard").length;
       const all = count();
@@ -105,9 +106,9 @@ module.exports = [
       const cmp = document.querySelectorAll(".gl-compare .gl-cmpcol").length;
       UI.closeSheet();
       Gallery.borrow(Grimoire._.THEMES.find(x => x.id === "forbidden"), "paper");
-      const changedPaper = JSON.stringify(S.paper) !== paper0, sameJp = S.jp === jp0;
+      const changedPaper = flat(S.paper) !== paper0, sameJp = S.jp === jp0;
       Hist.undo(); await new Promise(r => setTimeout(r, 200));
-      return { all, darkN, cmp, changedPaper, sameJp, back: JSON.stringify(S.paper) === paper0 };
+      return { all, darkN, cmp, changedPaper, sameJp, back: flat(S.paper) === paper0 };
     });
     t.ok(r.darkN > 0 && r.darkN < r.all, "暗い紙で絞れる " + r.darkN + "/" + r.all);
     t.eq(r.cmp, 2, "ピン留めした 2 種を並べる");
@@ -160,22 +161,38 @@ module.exports = [
     t.ok(r.rows > 0, "入っていない字体が並ぶ");
     t.ok(r.gf, "Google Fonts は見本の頁へ");
   } },
-  { name: "手元バー：封蝋の色と判のかすれを変える", run: async ({ p }, t) => {
-    await p.evaluate(async () => { const { Gallery, IO, Book, Edit } = Grimoire._; IO.newDoc(); Gallery.apply("warrant", true, "", 1); Book.flow.innerHTML = "<p>短い</p>"; Edit.normalizeFlow(); await new Promise(r => setTimeout(r, 500)); Book.scrollToPage(0); });
+  { name: "右の欄：封蝋を選ぶと色・彫りの札が出て、変えられて、戻せる", run: async ({ p }, t) => {
+    await p.evaluate(async () => { IO.newDoc(); Gallery.apply("warrant", true, "", 1); Book.flow.innerHTML = "<p>短い</p>"; Edit.normalizeFlow(); await new Promise(r => setTimeout(r, 500)); Book.scrollToPage(0); });
     await t.sleep(400);
-    const box = await p.evaluate(() => { const f = document.querySelector("#objFront .obj"); const r = f.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; });
+    const box = await p.evaluate(() => { const r = document.querySelector("#objFront .obj").getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.width / 2 }; });
     await p.mouse.click(box.x, box.y); await t.sleep(400);
     const r = await p.evaluate(async () => {
-      const sel = Array.from(document.querySelectorAll(".objpages")).find(s => s.title === "色");
-      if(!sel) return { none: true };
-      const before = Grimoire._.S.objs.find(o => o.part === "waxseal").params.R.waxseal;
-      sel.value = "green"; sel.dispatchEvent(new Event("change"));
-      await new Promise(r => setTimeout(r, 200));
-      const after = Grimoire._.S.objs.find(o => o.part === "waxseal").params.R.waxseal;
-      Grimoire._.Hist.undo(); await new Promise(r => setTimeout(r, 200));
-      return { before, after, back: Grimoire._.S.objs.find(o => o.part === "waxseal").params.R.waxseal };
+      const W = ms => new Promise(r => setTimeout(r, ms)), wax = () => S.objs.find(o => o.part === "waxseal").params, sw = Array.from(document.querySelectorAll("#panel button, #panel .sw")).find(b => b.title === "緑" || b.dataset.v === "green");
+      const labels = Array.from(document.querySelectorAll("#panel .row > :first-child, #panel .lab")).map(x => x.textContent), mode = Strip.mode; if(!sw) return { none: true, labels, html: document.querySelector("#panel").innerHTML.slice(0, 900) };
+      const a = wax().R.waxseal; sw.click(); await W(200); const b = wax().R.waxseal; Hist.undo(); await W(200); return { a, b, c: wax().R.waxseal, labels, mode, sel: !!Figures.selected() };
     });
-    t.ok(!r.none, "色の札がある");
-    t.eq([r.before, r.after, r.back], ["red", "green", "red"], "色が変わり、Ctrl+Z で戻る");
+    t.ok(!r.none, "緑の札がある " + JSON.stringify(r)); t.eq([r.a, r.b, r.c], ["red", "green", "red"], "色が変わり、戻せる"); t.eq(r.mode, "obj", "帯が置きものの道具になる");
+  } },
+  { name: "帯は、選んだものに合わせて中身が替わる（字・置きもの・表・挿絵・頭書き）", run: async ({ p }, t) => {
+    const W = 260, mode = () => p.evaluate(() => Strip.mode), txt = () => p.evaluate(() => document.querySelector("#tools").textContent);
+    await p.evaluate(() => { IO.newDoc(); }); await t.sleep(W); t.eq(await mode(), "text", "字を書いているとき"); t.ok(/太字.*傍点.*ルビ/.test(await txt()), "字の道具");
+    await p.evaluate(() => { Objs.addStampFrom(Objs.templates()[0]); }); await t.sleep(W); t.eq(await mode(), "obj"); t.ok(/複製.*削除.*出す丁/.test(await txt()), "置きものの道具 " + await txt());
+    await p.evaluate(() => { Figures.select(null); Tables.insert(2, 3, true); }); await t.sleep(W); t.eq(await mode(), "table"); t.ok(/行を消す.*列を消す/.test(await txt()), "表の道具");
+    await p.evaluate(async () => { const c = document.createElement("canvas"); c.width = 60; c.height = 40; c.getContext("2d").fillRect(0, 0, 60, 40); await Figures.insertSources([c.toDataURL()], {}); }); await t.sleep(W); t.eq(await mode(), "fig"); t.ok(/差し替え.*説明文/.test(await txt()), "挿絵の道具");
+    await p.evaluate(async () => { Figures.select(null); Gallery.apply("privy", true, "", 1); await new Promise(r => setTimeout(r, 300)); Book.scrollToPage(0); }); await t.sleep(W);
+    const pt = await p.evaluate(() => { const s = HeadEdit.slotsOn(0).find(x => x.name === "r1" && x.part !== "l"); return Book.toClient(s.x + 10, s.y + s.h / 2); }); await p.mouse.click(pt.x, pt.y); await t.sleep(W); t.eq(await mode(), "head"); t.ok(/決める/.test(await txt()), "欄の道具");
+  } },
+  { name: "右の欄のつまみ：動かした分が紙に出て、1 手で戻る", run: async ({ p }, t) => {
+    await p.evaluate(() => { IO.newDoc(); Panel.openSection("paper"); }); await t.sleep(200);
+    const r = await p.evaluate(async () => {
+      const W = ms => new Promise(r => setTimeout(r, ms)), row = Array.from(document.querySelectorAll("#panel .row")).find(x => x.textContent.startsWith("焼け")), i = row.querySelector("input[type=range]"), a = S.paper.burn, n0 = Hist.rec.pos;
+      for(const v of [20, 35, 60, 90]){ i.value = v / 100 * (+i.max <= 1 ? 1 : 100) / (+i.max <= 1 ? 1 : 1); i.dispatchEvent(new Event("input", { bubbles: true })); await W(20); } i.dispatchEvent(new Event("change", { bubbles: true })); await W(700);
+      const b = S.paper.burn; let k = 0; while(Hist.canUndo() && k < 9){ Hist.undo(); k++; } return { a, b, c: S.paper.burn, k };
+    });
+    t.ok(r.a !== r.b, "変わった " + JSON.stringify(r)); t.eq(r.c, r.a, "戻った"); t.eq(r.k, 1, "1 手で");
+  } },
+  { name: "右の欄の「探す」：設定を名前で探して開ける", run: async ({ p }, t) => {
+    const r = await p.evaluate(async () => { const W = ms => new Promise(r => setTimeout(r, ms)); IO.newDoc(); await W(100); document.querySelector('#panel [title="設定を名前で探す"]').click(); await W(150); const i = document.querySelector("#pop input"); i.value = "綴じ"; i.dispatchEvent(new Event("input", { bubbles: true })); const hit = Array.from(document.querySelectorAll("#pop .mi")).map(x => x.textContent); Array.from(document.querySelectorAll("#pop .mi")).find(x => /影/.test(x.textContent)).click(); await W(150); return { hit, page: document.querySelector("#panel h2").textContent, row: (document.querySelector("#panel .hit") || {}).textContent }; });
+    t.ok(r.hit.length >= 2 && r.hit.some(x => /綴じの影/.test(x)), "見つかる " + r.hit); t.eq(r.page, "版面", "その頁が開く"); t.ok(/綴じの影/.test(r.row || ""), "その行に印が付く " + r.row);
   } }
 ];

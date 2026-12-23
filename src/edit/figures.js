@@ -667,7 +667,7 @@ const Figures = (() => {
       // 入れた図が見えるように
       const q = last.getBoundingClientRect(), d = Book.desk.getBoundingClientRect();
       if(q.bottom > d.bottom || q.top < d.top) last.scrollIntoView({ block: "center", behavior: "smooth" });
-      if(!Prefs.get("figHintShown", false)){ Prefs.set("figHintShown", true); late.UI.toast("図の上の道具で、置き方・大きさ・説明文を変えられます"); }
+      if(!Prefs.get("figHintShown", false)){ Prefs.set("figHintShown", true); late.UI.toast("置き方・大きさ・説明文は、上の帯と右の欄で変えられます"); }
     }
     Bus.emit("dirty");
     return made;

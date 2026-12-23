@@ -1,10 +1,11 @@
 // 試験を走らせる：node test/run.js [unit|ui] [名前の一部]
 //   test/unit/*.js と test/ui/*.js はどれも module.exports = { name, run: async (app, t) => {...} } の形。
-//   ブラウザ（Chromium 148）を 1 つだけ起こし、試験ごとに新しい頁で本体を開く。
+//   server: true を付けると、一時フォルダで裏方を立ててつないだ状態で開く（app.srv）。kami: true で新しい描き方も使う（遅い）
+//   ブラウザ（Chromium 148。CHROME=… で別のもの）を 1 つだけ起こし、試験ごとに新しい頁で本体を開く。
 "use strict";
 const fs = require("fs");
 const path = require("path");
-const { launch, openApp, close, ROOT, sleep } = require("./lib/browser");
+const { launch, openApp, close, serve, ROOT, sleep } = require("./lib/browser");
 
 class Fail extends Error {}
 function makeT(name, log){
@@ -40,7 +41,8 @@ function makeT(name, log){
     for(const c of cases){
       const log = [];
       const t = makeT(c.name, log);
-      const app = await openApp(Object.assign({ browser: br, wait: c.wait }, c.opt || {}));
+      const srv = c.server ? await serve() : null; if(srv && c.before) await c.before(srv);
+      const app = await openApp(Object.assign({ browser: br, wait: c.wait }, srv ? { server: srv } : {}, c.kami ? { kami: true } : {}, c.opt || {})); app.srv = srv;
       const s = Date.now();
       try{
         await c.run(app, t);
@@ -53,7 +55,7 @@ function makeT(name, log){
         console.log("  ✗ " + path.basename(file, ".js") + " › " + c.name + "\n    " + (e instanceof Fail ? e.message : (e.stack || e)));
         if(log.length) console.log("    " + log.join("\n    "));
       }
-      await close(app);
+      await close(app).catch(() => {}); if(app.srv) app.srv.clean();
     }
   }
   await br.close();

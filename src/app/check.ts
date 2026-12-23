@@ -16,7 +16,7 @@ export async function report(step: (t: string) => void = () => {}): Promise<stri
   if(Live.kami){ const X = Live.kami.X, g = X.gl; L.push("GPU：" + X.name + "、絵の上限 " + g.getParameter(g.MAX_TEXTURE_IMAGE_UNITS) + "、大きさの上限 " + g.getParameter(g.MAX_TEXTURE_SIZE)); }
   if(Live.state === "on"){
     step("紙を描く速さを測っています"); const t: number[] = []; for(let i = 0; i < 5; i++){ const a = performance.now(); await paintPage(B.cur || 0, Math.min(2, (devicePixelRatio || 1) * B.z)); t.push(performance.now() - a); } ok("画面の紙 1 丁", mid(t) < 120, ms(mid(t)));
-    step("書き出しの速さを測っています"); const one = async (k: number) => { const a = performance.now(); const c = await paintPage(B.cur || 0, k); await new Promise<Blob | null>(r => c.toBlob(r)); return performance.now() - a; }; await one(2); const t2 = await one(2); ok("2 倍の書き出し", t2 < 1000, ms(t2)); const t4 = await one(4); L.push("・ 4 倍の書き出し：" + ms(t4));
+    step("書き出しの速さを測っています"); const one = async (k: number) => { const a = performance.now(); const c = await paintPage(B.cur || 0, k); await new Promise<Blob | null>(r => c.toBlob(r)); return performance.now() - a; }; await one(2); const t2 = await one(2); ok("2 倍の書き出し", t2 < 1000, ms(t2)); if(t2 < 1500) L.push("・ 4 倍の書き出し：" + ms(await one(4))); else L.push("・ 4 倍の書き出し：時間がかかりそうなので測っていません");
     const w = SS.w; void w; L.push("・ 書いている間の描き方：" + (Live.slow ? "ブラウザの字を見せて、手が止まったら紙の墨にする" : "いつも紙の墨"));
   }
   const fonts = [["BIZ UDPGothic", "画面の字"], ["Yu Mincho", "游明朝"], ["Meiryo", "メイリオ"]].map(([f, l]) => l + (document.fonts.check("16px '" + f + "'") ? "" : "（未確認）")).join("、"); L.push("字体：" + fonts + "、fonts フォルダ " + ((window as any).__launcherFonts || []).length + " 個");

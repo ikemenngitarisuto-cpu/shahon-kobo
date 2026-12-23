@@ -25,6 +25,7 @@ const IO = (() => {
   function flowHTML(){
     const c = Book.flow.cloneNode(true);
     c.querySelectorAll("[data-gap]").forEach(e => e.removeAttribute("data-gap"));
+    Book.untidy(c);
     c.querySelectorAll("hr[data-b], hr[data-bh]").forEach(e => { e.removeAttribute("data-b"); e.removeAttribute("data-bh"); });
     return c.innerHTML;
   }

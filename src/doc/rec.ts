@@ -7,7 +7,7 @@ import { type Caret, type Line, type Op, type Reg, type Yomi, REGS, Sugata, buil
 const B = Book as any, SS = S as any as Record<string, unknown>;
 export const KEEP_STEPS = 300;
 /* 画面だけの印。記録には残さない */
-const MARKS = ["wet", "is-dragging", "lifted"], HAS_MARK = /class="[^"]*\b(wet|is-dragging|lifted)\b/, STRIP = / (data-gap|data-b|data-bh)="[^"]*"/g;
+const MARKS = ["wet", "is-dragging", "lifted"], HAS_MARK = /class="[^"]*\b(wet|is-dragging|lifted)\b/, STRIP = / (data-gap|data-b|data-bh|data-i[crxy]|data-tk)="[^"]*"/g;
 const box = (r: Reg): HTMLElement => r === "f" ? B.flow : r === "b" ? B.freeBack : B.freeFront;
 
 export class Rec {

@@ -130,10 +130,10 @@ const Help = (() => {
       if(hit){ hit.classList.add("hl-hit"); body.scrollTo({ top: hit.offsetTop - 40, behavior: "smooth" }); }
     }, 250);
     UI.sheet(h("div", { class: "help hl" },
-      h("div", { class: "sthead" }, h("h4", { text: "写本工房の使い方" }), h("span", { class: "phint", text: "v" + APP_VERSION + "　説明書（PDF）と同じ内容です" }), search,
+      h("div", { class: "sthead" }, h("h4", { text: "写本工房の使い方" }), h("span", { class: "phint", text: "v" + APP_VERSION + "　説明書と同じ内容です" }), search,
         h("button", { class: "shx", title: "閉じる", html: icon("close", 21), onclick: () => UI.closeSheet() })),
       h("div", { class: "hl-main" }, nav, body),
-      h("div", { class: "foot" }, h("button", { class: "mbtn primary", text: "閉じる", onclick: () => UI.closeSheet() }))), { width: "min(1100px, 94vw)" });
+      h("div", { class: "foot" }, h("button", { class: "mbtn primary", text: "閉じる", onclick: () => UI.closeSheet() }))), { width: "auto" });
     if(at){ const c = toc.find(x => x.title.includes(at)); if(c) setTimeout(() => { const el = body.querySelector("#" + c.id); if(el) body.scrollTop = el.offsetTop - 8; }, 30); }
   }
   return { open, md, counts, catalogText };

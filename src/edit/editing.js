@@ -412,6 +412,7 @@ const Edit = (() => {
     }
     const box = document.createElement("div"); box.appendChild(frag);
     box.querySelectorAll("[data-gap]").forEach(x => x.removeAttribute("data-gap"));
+    Book.untidy(box);
     box.querySelectorAll("hr[data-b], hr[data-bh]").forEach(x => { x.removeAttribute("data-b"); x.removeAttribute("data-bh"); });
     e.clipboardData.setData("text/html", '<div data-grimoire="1">' + box.innerHTML + "</div>");
     e.clipboardData.setData("text/plain", plainOf(box));

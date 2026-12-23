@@ -479,8 +479,11 @@ const Objs = (() => {
     if(!boxes.length) return null;
     const cx = p.box.x + p.box.w / 2, cy = p.box.y + p.box.h / 2;
     boxes.sort((a, b) => Math.hypot(a.x + a.w / 2 - cx, a.y + a.h / 2 - cy) - Math.hypot(b.x + b.w / 2 - cx, b.y + b.h / 2 - cy));
-    return boxes[0];
+    return tight(o.part, p.R, boxes[0]);
   }
+
+  /* 封蝋のリボンは、5 の描き方では短い。選んだときの枠が絵より下へ伸びないように、箱を絵に合わせる */
+  const tight = (key, R, b) => key === "waxseal" && R.ribbon && S.k5 ? Object.assign({}, b, { h: Math.min(b.h, r2(b.w * 1.27)) }) : b;
 
   /* ---------- 装丁から置きものを作る ---------- */
   /* 紙に一項目だけを描き、描かれた所のまとまりごとに範囲を返す（紙の座標、px） */
@@ -561,8 +564,8 @@ const Objs = (() => {
       const st = states.find(x => x.key === key);
       const oseed = st ? st.state >>> 0 : hashStr(key + ":" + seed) >>> 0;
       const boxes = extraBoxes(key, Object.assign({ base: R.base, tint: R.tint }, Rp), W, H, geo, oseed);
-      boxes.forEach((b, i) => {
-        const o = {
+      boxes.forEach((b0, i) => {
+        const b = legacy ? b0 : tight(key, Rp, b0), o = {
           id: newId(), kind: "draw", part: key, src: key + ":" + i, from: "theme", touched: false,
           pages: legacy ? "all" : def.pages, page: 0, layer: legacy ? "back" : def.layer,
           size: r2(b.w), rot: 0,
@@ -660,7 +663,7 @@ const Objs = (() => {
     const geo = Book.recipeNeedsGeo(defaults) ? Book.geoFor(S) : null;
     const boxes = extraBoxes(key, Object.assign({}, paperColors(), defaults), S.w, S.h, geo, seed);
     if(!boxes.length) return null;
-    const b = boxes[0];
+    const b = tight(key, defaults, boxes[0]);
     const o = { kind: "draw", part: key, pages: "this", page: Book.cur || 0, layer: def.layer, size: r2(b.w), rot: 0, params: { R: defaults, box: b, W: S.w, H: S.h, geo }, seed };
     if(at) place(o, at.x, at.y); else place(o, b.x + b.w / 2, b.y + b.h / 2);
     return add(o);

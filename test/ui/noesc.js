@@ -11,17 +11,20 @@ module.exports = [
     await p.evaluate(() => Array.from(document.querySelectorAll("#modal button")).find(b => b.textContent === "やめる").click());
     t.ok(!(await p.evaluate(visible("#veil.show"))), "やめるで閉じた");
   } },
-  { name: "吹き出し（印・添え物・差し込み）は外側のクリックで閉じる", run: async ({ p }, t) => {
-    for(const cmd of ["stampPick", "addonPick", "worldVarPick", "symbolPick", "tablePick"]){
-      await p.evaluate(c => { document.querySelector('[data-tab="insert"]').click(); document.querySelector('[data-cmd="' + c + '"]').click(); }, cmd);
-      await t.sleep(200);
-      t.ok(await p.evaluate(visible("#pop.show")), cmd + " が開いた");
-      await clickAt(p, 30, 700);
-      t.ok(!(await p.evaluate(visible("#pop.show"))), cmd + " が外側で閉じた");
+  { name: "上の帯の窓（入れる・書き出す・見本棚・探す・開く・メニュー）は、× か外側のクリックで閉じる", run: async ({ p }, t) => {
+    for(const [cmd, sel] of [["insert", "#veil.show"], ["output", "#veil.show"], ["gallery", "#veil.show"], ["start", "#veil.show"], ["help", "#veil.show"], ["fonts", "#veil.show"], ["world", "#veil.show"], ["check", "#veil.show"], ["menu", "#pop.show"]]){
+      await p.evaluate(c => { void Cmd.run(c); }, cmd); await t.sleep(300); t.ok(await p.evaluate(visible(sel)), cmd + " が開いた");
+      if(await p.evaluate(s => !!document.querySelector(s + " .shx"), sel)){ await p.evaluate(s => document.querySelector(s + " .shx").click(), sel); t.ok(!(await p.evaluate(visible(sel))), cmd + " が × で閉じた"); await p.evaluate(c => { void Cmd.run(c); }, cmd); await t.sleep(250); }
+      await clickAt(p, 1492, 942); if(cmd !== "menu") await clickAt(p, 4, 4); t.ok(!(await p.evaluate(visible(sel))), cmd + " が外側で閉じた");
     }
+    await p.evaluate(() => { void Cmd.run("find"); }); await t.sleep(200); t.ok(await p.evaluate(visible(".findbar.show")), "探す帯が開いた"); await p.evaluate(() => document.querySelector(".findbar .shx").click()); t.ok(!(await p.evaluate(visible(".findbar.show"))), "探す帯が × で閉じた");
+  } },
+  { name: "置きもの・挿絵を選んでいるときは、帯の「選ぶのをやめる」で抜けられる", run: async ({ p }, t) => {
+    await p.evaluate(() => { Objs.addDraw("clip"); }); await t.sleep(250); t.ok(await p.evaluate(() => !!Figures.selected()), "選ばれた");
+    await p.evaluate(() => Array.from(document.querySelectorAll("#strip button")).find(b => /選ぶのをやめる/.test(b.textContent)).click()); await t.sleep(150); t.ok(!(await p.evaluate(() => !!Figures.selected())), "外れた");
   } },
   { name: "棚は × と外側のクリックで閉じる", run: async ({ p }, t) => {
-    for(const fn of ["frame", "divider", "dropcap", "stamp"]){
+    for(const fn of ["frame", "divider", "dropcap"]){
       await p.evaluate(f => Shelf[f](), fn);
       await t.sleep(150);
       t.ok(await p.evaluate(() => Shelf.isOpen()), fn + " の棚が開いた");

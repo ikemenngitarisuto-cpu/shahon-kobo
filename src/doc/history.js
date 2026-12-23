@@ -119,7 +119,7 @@ const Sel = (() => {
 const Hist = (() => {
   const rec = new Rec();
   const H = { rec, max: KEEP_STEPS, pending: false, suspended: 0, obs: null, before: null };
-  const LAYOUT_ATTRS = new Set(["data-gap", "data-b", "data-bh"]);
+  const LAYOUT_ATTRS = new Set(["data-gap", "data-b", "data-bh", "data-ic", "data-ir", "data-ix", "data-iy", "data-tk"]);
   let firstAt = 0, groupAt = 0, run = 0, first = true;
   const writeLater = debounce(() => write(), 300), endLater = debounce(() => { if(Book.composing){ endLater(); return; } write(); groupAt = 0; H.before = null; }, 650);
   const caret = () => { const s = Sel.save(); return s ? [s.a.b, s.a.o, s.b.b, s.b.o] : null; };
@@ -202,7 +202,7 @@ const Hist = (() => {
     setInterval(() => { if(!H.pending && !Book.composing && !groupAt && document.visibilityState === "visible" && rec.check()){ console.warn("見張りの取りこぼしを直しました"); note(); } }, 45000);
   }
   const canUndo = () => rec.canUndo || H.pending, canRedo = () => rec.canRedo;
-  return { init, note, mark, commit, suspend, undo, redo, reset, resume, last, canUndo, canRedo, H };
+  return { init, note, mark, commit, suspend, undo, redo, reset, resume, last, canUndo, canRedo, rec, H };
 })();
 
 Object.assign(late, { Hist });

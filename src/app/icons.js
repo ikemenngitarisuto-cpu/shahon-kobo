@@ -71,6 +71,7 @@ const ICONS = {
   chevL:   '<path d="M15 5l-7 7 7 7"/>',
   chevR:   '<path d="M9 5l7 7-7 7"/>',
   chevD:   '<path d="M5 9l7 7 7-7"/>',
+  chevU:   '<path d="M5 15l7-7 7 7"/>',
   sizeUp:  '<path d="M3 19l5-13 5 13M4.8 14.5h6.4"/><path d="M18 5v6M15 8h6"/>',
   sizeDn:  '<path d="M3 19l5-13 5 13M4.8 14.5h6.4"/><path d="M15 8h6"/>',
   info:    '<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/>',

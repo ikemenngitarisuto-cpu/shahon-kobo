@@ -23,6 +23,8 @@ import os
 import re
 import secrets
 import shutil
+import socket
+import socketserver
 import subprocess
 import sys
 import threading
@@ -1037,15 +1039,31 @@ def open_window(url, force_browser=False):
     return None
 
 
+class Server(ThreadingHTTPServer):
+    daemon_threads = True
+    # Windows では、この印があると、ほかのプログラムが同じ番号を横取りできてしまう
+    allow_reuse_address = os.name != "nt"
+
+    def server_bind(self):
+        if os.name == "nt" and hasattr(socket, "SO_EXCLUSIVEADDRUSE"):
+            self.socket.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+        # 標準の server_bind は PC の名前を調べに行くので、環境によって何秒も待たされる
+        socketserver.TCPServer.server_bind(self)
+        self.server_name, self.server_port = "127.0.0.1", self.server_address[1]
+
+    def handle_error(self, request, client_address):
+        if not isinstance(sys.exc_info()[1], (ConnectionError, TimeoutError)):      # 画面が先に切っただけなら、黙っている
+            super().handle_error(request, client_address)
+
+
 def start_server(port=None):
     srv = None
     for p in ([port] if port is not None else []) + [int(CFG.get("port") or PORT), 0]:
         try:
-            srv = ThreadingHTTPServer(("127.0.0.1", p), Handler)
+            srv = Server(("127.0.0.1", p), Handler)
             break
         except OSError:
             continue
-    srv.daemon_threads = True
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     return srv, srv.server_address[1]
 

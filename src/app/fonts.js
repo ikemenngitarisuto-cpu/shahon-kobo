@@ -91,13 +91,13 @@ const Fonts = (() => {
     };
     onlyMissing.onchange = paint;
     paint();
-    UI.sheet(h("div", { class: "objedit fontsheet" },
+    UI.sheet(h("div", { class: "fonts fill" },
       h("div", { class: "sthead" }, h("h4", { text: "字体の一覧" }),
         h("span", { class: "phint", text: "装丁が使う字体 " + list.length + " 種のうち、" + (missing.length ? missing.length + " 種が入っていません" : "すべて入っています") }),
         h("button", { class: "shx", title: "閉じる", html: icon("close", 21), onclick: () => UI.closeSheet() })),
       h("label", { class: "rchk" }, onlyMissing, document.createTextNode(" 入っていないものだけ")),
       body, how,
-      h("div", { class: "foot" }, h("button", { class: "mbtn primary", text: "閉じる", onclick: () => UI.closeSheet() }))), { width: "min(980px, 94vw)" });
+      h("div", { class: "foot" }, h("button", { class: "mbtn primary", text: "閉じる", onclick: () => UI.closeSheet() }))), { width: "auto" });
   }
   F.open = open; F.collect = collect; F.status = status;
   return F;

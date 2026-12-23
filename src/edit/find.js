@@ -124,22 +124,21 @@ const Find = (() => {
       rep.addEventListener("keydown", e => { if(e.isComposing) return; if(e.key === "Enter"){ e.preventDefault(); replace(e.ctrlKey); } else if(e.key === "Escape"){ e.preventDefault(); close(); } e.stopPropagation(); });
       F.bar = h("div", { class: "findbar" },
         h("div", { class: "fdrow" }, q, h("span", { class: "fdcount" }),
-          h("button", { class: "pbtn", text: "↑", title: "前へ（Shift+Enter）", onclick: () => go(-1) }),
-          h("button", { class: "pbtn", text: "↓", title: "次へ（Enter）", onclick: () => go(1) }),
-          h("button", { class: "shx", title: "閉じる", html: icon("close", 12), onclick: () => close() })),
+          h("button", { class: "pbtn icon", html: icon("chevU", 21), title: "前へ（Shift+Enter）", onclick: () => go(-1) }),
+          h("button", { class: "pbtn icon", html: icon("chevD", 21), title: "次へ（Enter）", onclick: () => go(1) }),
+          h("button", { class: "shx", title: "閉じる", html: icon("close", 21), onclick: () => close() })),
         h("div", { class: "fdrow" }, rep,
-          h("button", { class: "pbtn", text: "置換", title: "いまの 1 か所を置き換える（Enter）", onclick: () => replace(false) }),
-          h("button", { class: "pbtn", text: "すべて", title: "全部を置き換える（Ctrl+Enter）", onclick: () => replace(true) })),
+          h("button", { class: "pbtn", text: "ここを置き換える", title: "いまの 1 か所を置き換えて、次へ（Enter）", onclick: () => replace(false) }),
+          h("button", { class: "pbtn", text: "すべて置き換える", title: "全部を置き換える（Ctrl+Enter）", onclick: () => replace(true) })),
         h("div", { class: "fdwhere phint" }));
       document.body.appendChild(F.bar);
       Bus.on("layout", () => { if(F.bar.classList.contains("show") && F.q) search(F.q); });
     }
     F.bar.classList.add("show");
-    F.bar.classList.toggle("withrep", !!withReplace || F.bar.classList.contains("withrep"));
     const sel = getSelection().toString();
     const q = F.bar.querySelector(".fdq");
     if(sel && sel.length < 40 && !sel.includes("\n")){ q.value = sel; search(sel); }
-    q.focus(); q.select();
+    if(withReplace && q.value) F.bar.querySelector(".fdrep").focus(); else { q.focus(); q.select(); }
   }
   function close(){
     if(!F.bar) return;
@@ -157,5 +156,7 @@ const Find = (() => {
   }
   return { init, open, close, search, go, replace };
 })();
+
+Object.assign(late, { Find });
 
 export { Find };

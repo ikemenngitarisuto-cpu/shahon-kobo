@@ -348,10 +348,19 @@
 /* 5 の組み方：頭文字は、ちょうど 3 行分の箱に入れる（1 行目の字の頭から、3 行目の字の足まで） */
 .book.k5:not(.vert):not(.dc-none) .flow p > .dropcap{
   --dch:calc(var(--bfs, var(--fs)) * (2 * var(--lh) + 1)); box-sizing:border-box; height:var(--dch); font-size:calc(var(--dch) * .92); line-height:var(--dch);
-  margin:calc(var(--bfs, var(--fs)) * (var(--lh) - 1) * .5) calc(var(--bfs, var(--fs)) * .55) 0 0; padding:0; text-align:center;
+  margin:calc(var(--bfs, var(--fs)) * (var(--lh) - 1) * .5) calc(var(--bfs, var(--fs)) * var(--icm, .55)) 0 0; padding:0; text-align:center;
 }
-.book.k5:not(.vert):is(.dc-boxed, .dc-gilded, .dc-ornate, .dc-knot, .dc-floral, .dc-deco, .dc-nouveau, .dc-carved, .dc-seal) .flow p > .dropcap{min-width:var(--dch); font-size:calc(var(--dch) * .74);}
+.book.k5:not(.vert):is(.dc-boxed, .dc-gilded, .dc-ornate, .dc-knot, .dc-floral, .dc-deco, .dc-nouveau, .dc-carved, .dc-seal) .flow p > .dropcap{min-width:var(--dch);}
+.book.k5:not(.vert):is(.dc-boxed, .dc-gilded, .dc-ornate, .dc-knot, .dc-floral, .dc-deco, .dc-nouveau, .dc-carved, .dc-seal) .flow p > .dropcap:not([data-ic]){font-size:calc(var(--dch) * .74);}
+/* ラテン文字の頭文字は、大文字の背をちょうど 3 行分に（箱入りの型は、箱の中ほどに）。数は組版（book.js の tidy）が字ごとに量って入れる */
+.book.k5:not(.vert):not(.dc-none) .flow p > .dropcap[data-ic]{
+  font-size:calc(var(--dch) * attr(data-ic type(<number>), 1.4)); line-height:1; text-box:trim-both cap alphabetic;
+  margin-right:calc(var(--bfs, var(--fs)) * var(--icm, .55) + 1em * attr(data-ir type(<number>), 0)); padding-top:calc(var(--dch) * attr(data-iy type(<number>), 0)); text-indent:calc(1em * attr(data-ix type(<number>), 0));
+}
+.book.k5.dc-boxed .flow p > .dropcap{--icm:.85;}
 .book.k5:not(.vert) .flow p{text-wrap:pretty;}
+.flow p[data-tk="1"]{letter-spacing:calc(var(--ls) - .014em);} .flow p[data-tk="2"]{letter-spacing:calc(var(--ls) - .028em);}
+.flow p[data-tk="3"]{letter-spacing:calc(var(--ls) + .016em);} .flow p[data-tk="4"]{letter-spacing:calc(var(--ls) + .032em);}
 .book.vert .flow .dropcap{float:none; font-size:2em; line-height:1; margin:0; padding:0; box-shadow:none;}
 
 .flow .bouten, .pg-free .bouten{

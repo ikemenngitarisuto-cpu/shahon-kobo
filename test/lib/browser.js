@@ -3,6 +3,7 @@
 "use strict";
 const path = require("path");
 const fs = require("fs");
+const { spawn } = require("child_process");
 const puppeteer = require("puppeteer-core");
 
 const ROOT = path.resolve(__dirname, "../..");
@@ -27,29 +28,40 @@ async function launch(){
   return puppeteer.launch({ headless: "shell", executablePath: await executable(), protocolTimeout: 600000, args: ARGS });
 }
 
-/* 本体を開く。opt.html で別の HTML（旧版など）、opt.q で ?の後ろ */
+/* 裏方（server/shahon_server.py）を一時フォルダで立てる。dir を渡すと、前に使ったフォルダのまま立て直す */
+async function serve(dir){
+  const p = spawn("python3", [path.join(ROOT, "test", "server", "serve.py"), ...(dir ? [dir] : [])], { stdio: ["pipe", "pipe", "inherit"] });
+  let buf = ""; const wait = [];
+  p.stdout.on("data", d => { buf += d; let k; while((k = buf.indexOf("\n")) >= 0){ const l = buf.slice(0, k); buf = buf.slice(k + 1); const w = wait.shift(); if(w) w(JSON.parse(l)); } });
+  const next = () => new Promise(r => wait.push(r)), info = await next();
+  const s = { ...info, p, docs: path.join(info.dir, "原稿"), ask: o => { const r = next(); p.stdin.write(JSON.stringify(o) + "\n"); return r; },
+    /* いきなり落とす（電源が切れたのと同じ） */
+    kill: () => new Promise(r => { p.once("exit", r); p.kill("SIGKILL"); }), clean(){ try{ p.kill("SIGKILL"); }catch(e){} fs.rmSync(info.dir, { recursive: true, force: true }); } };
+  return s;
+}
+
+/* 本体を開く。
+   opt.html … 別の HTML（旧版など）／opt.server … serve() の返り（つながった状態で開く）／opt.kami … 新しい描き方も使う（遅いので、いつもは切る）
+   opt.keepStart … 開く画面を閉じない */
 async function openApp(opt = {}){
   const br = opt.browser || await launch();
   const p = await br.newPage();
   await p.setViewport({ width: opt.w || 1500, height: opt.h || 950, deviceScaleFactor: opt.dpr || 1 });
-  const errs = [];
+  const errs = [], dialogs = [];
   p.on("pageerror", e => errs.push("PAGEERR " + e.message + " @ " + (e.stack || "").split("\n").slice(1, 3).join(" | ")));
-  p.on("console", m => {
-    if(m.type() === "error") errs.push("console.error: " + m.text());
-    if(opt.log && m.type() === "log") console.log("  [page] " + m.text());
-  });
-  const html = opt.html || path.join(ROOT, "dist", "shahon.html");
+  p.on("console", m => { if(m.type() === "error") errs.push("console.error: " + m.text()); if(opt.log && m.type() === "log") console.log("  [page] " + m.text()); });
+  p.on("dialog", d => { dialogs.push(d.type()); d.accept().catch(() => {}); });
+  if(!opt.kami) await p.evaluateOnNewDocument(() => { window.__noKami = true; });
   if(opt.beforeLoad) await opt.beforeLoad(p);
-  await p.goto("file://" + html + (opt.q || ""), { waitUntil: "load" });
-  await sleep(opt.wait == null ? 900 : opt.wait);
+  await p.goto(opt.server ? opt.server.url + (opt.hash || "") : "file://" + (opt.html || path.join(ROOT, "dist", "shahon.html")) + (opt.q || ""), { waitUntil: "load" });
+  if(opt.html) await sleep(opt.wait == null ? 900 : opt.wait);
   // 部品は 1 つの包みの中で動くので、試験からは Grimoire._ を通してのぞく
-  await p.evaluate(() => { const I = window.Grimoire && Grimoire._; if(I) for(const k of Object.keys(I)) if(!(k in window)) window[k] = I[k]; });
-  // 「前回の続き」などの問いかけは閉じる
-  await p.evaluate(() => { const b = document.getElementById("cfNo"); if(b) b.click(); });
-  // 最初の画面（白紙／文例／最近）は、試験では閉じておく（出るのを待ってから）
-  await p.waitForFunction(() => window.__booted || /[?&]t=/.test(location.search), { timeout: 5000 }).catch(() => {});
+  const expose = () => p.evaluate(() => { const I = window.Grimoire && Grimoire._; if(I) for(const k of Object.keys(I)) if(!(k in window)) window[k] = I[k]; });
+  await expose();
+  if(opt.html) await p.evaluate(() => { const b = document.getElementById("cfNo"); if(b) b.click(); });
+  await p.waitForFunction(() => window.__booted, { timeout: 15000 }).catch(() => {});
   if(!opt.keepStart) await p.evaluate(() => { if(document.querySelector(".start") && window.Grimoire && Grimoire._.UI) Grimoire._.UI.closeSheet(); });
-  return { br, p, errs, own: !opt.browser };
+  return { br, p, errs, dialogs, own: !opt.browser, expose };
 }
 
 async function close(app){ if(app.own) await app.br.close(); else await app.p.close(); }
@@ -61,4 +73,4 @@ function dataURL(file){
   return "data:" + mime + ";base64," + b.toString("base64");
 }
 
-module.exports = { ROOT, sleep, launch, openApp, close, dataURL, executable };
+module.exports = { ROOT, sleep, launch, serve, openApp, close, dataURL, executable };
