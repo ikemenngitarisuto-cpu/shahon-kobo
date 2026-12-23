@@ -1,12 +1,15 @@
 /* 画面の紙。見えている丁だけを描き、丁ごとの画布に写して置く（スクロールはブラウザに任せる）。
    変換中の段落は、乾く前の字としてブラウザの字をそのまま見せ、確定したら紙の墨に替える */
 import { Bus } from "../base/dom.js";
+import { hashStr } from "../base/util.js";
 import { S } from "../parts/themes.js";
 import { Book } from "../layout/book.js";
 import { Fonts } from "../app/fonts.js";
 import { Kami, type View } from "./kami.js";
 import { Pages, type Built, type PageOpt } from "./page.js";
-import { moving } from "./things.js";
+import { inkLook, paperLook } from "./looks.js";
+import { moving, thingsOn } from "./things.js";
+import { Objs } from "../edit/objects.js";
 
 const B = Book as any, bus = Bus as any;
 interface Pic { cv: HTMLCanvasElement; g: CanvasRenderingContext2D; sig: string; K: number; bare: HTMLCanvasElement | null; bareSig: string; showing: "ink" | "bare"; }
@@ -22,9 +25,11 @@ class LiveImpl {
   /** 描いた回数（試験で見る） */
   count = 0; private firstDone: (() => void) | null = null; readonly first = new Promise<void>(r => { this.firstDone = r; });
 
-  init(){
-    try{ if((window as any).__noKami) throw new Error("試験のために止めてあります"); this.kami = new Kami(); this.pages = new Pages(); }catch(e){ this.fail(e); return; }
+  /** quiet：見えている丁を自分では描かない（見本を描くだけの小窓） */
+  init(o: { quiet?: boolean } = {}){
+    this.quiet = !!o.quiet; try{ if((window as any).__noKami) throw new Error("試験のために止めてあります"); this.kami = new Kami(); this.pages = new Pages(); }catch(e){ this.fail(e); return; }
     this.kami.X.canvas.addEventListener("webglcontextlost", e => { e.preventDefault(); this.lost(); });
+    if(this.quiet){ this.state = "on"; B.v5 = true; this.firstDone?.(); return; }
     this.set("waiting"); this.pages.mirror.onDirty = () => this.request();
     for(const ev of ["layout", "pages", "style", "objs", "scroll", "page", "restored", "loaded", "world", "zoom", "heads"]) bus.on(ev, () => { if(ev === "zoom") this.hold = performance.now() + 140; this.request(); });
     bus.on("objmove", (f: HTMLElement) => this.move(f)); bus.on("objdrop", () => { moving.clear(); this.unlift = true; this.request(); });
@@ -44,11 +49,14 @@ class LiveImpl {
   get on(){ return this.state === "on"; }
 
   /* ---------- 頼む・順番 ---------- */
-  request(){ if(!this.kami || this.raf) { this.again = true; return; } this.raf = requestAnimationFrame(() => { this.raf = 0; void this.tick(); }); }
+  private quiet = false;
+  request(){ if(this.quiet) return; if(!this.kami || this.raf) { this.again = true; return; } this.raf = requestAnimationFrame(() => { this.raf = 0; void this.tick(); }); }
   /** 全部描き直す（字体が届いた、設定を戻した など） */
   redraw(){ for(const p of this.pics.values()){ p.sig = ""; p.bareSig = ""; } this.request(); }
   scale(): number { const k = dpr() * (B.z || 1), mx = Math.sqrt(12e6 / (S.w * S.h)); return Math.min(4, mx, Math.max(.4, k)); }
   visible(): number[] { const d = (B.desk as HTMLElement).getBoundingClientRect(), f = (B.fit as HTMLElement).getBoundingClientRect(), p = B.pitch * B.z, a = Math.max(0, Math.floor((d.top - f.top) / p)), b = Math.min(B.n - 1, Math.floor((d.bottom - f.top) / p)); const o: number[] = []; for(let i = a; i <= b; i++) o.push(i); const c = B.cur as number; return o.sort((x, y) => Math.abs(x - c) - Math.abs(y - c)); }
+  /** 画面に出ている丁の、いちばん新しい絵（左の一覧の縮小図に使う） */
+  picture(i: number): { cv: HTMLCanvasElement; sig: string } | null { const p = this.pics.get(i); return p && p.showing === "ink" && p.sig && this.seen.has(i) ? { cv: p.cv, sig: hashStr(p.sig) + ":" + p.K } : null; }
   private pic(i: number): Pic | null {
     const sheet = B.sheets.children[i] as HTMLElement | undefined; if(!sheet) return null; let p = this.pics.get(i);
     if(!p){ const cv = document.createElement("canvas"); cv.className = "pg-pic"; cv.width = cv.height = 1; p = { cv, g: cv.getContext("2d")!, sig: "", K: 0, bare: null, bareSig: "", showing: "ink" }; this.pics.set(i, p); }
@@ -84,7 +92,7 @@ class LiveImpl {
         if(this.unlift && !document.body.classList.contains("dragging")){ this.unlift = false; for(const f of this.lifted) f.classList.remove("lifted"); this.lifted.clear(); }
         if(this.drying.size){ for(const b of this.drying) b.classList.remove("wet"); this.drying.clear(); }
         if(this.state === "waiting"){ this.set("on"); this.firstDone?.(); }
-        this.again = true;
+        this.again = true; bus.emit("drawn");
       } else {
         if(this.native && !this.dryT && !m_composing()){ this.native = B.nativeOn = false; (B.el as HTMLElement).classList.remove("native"); }
         if(this.slow && !this.native) await this.bareOne(vis, K, n);
@@ -147,6 +155,19 @@ async function paintOne(i: number, K: number, opt: PageOpt, step?: (done: number
     step?.(++done, all);
   }
   Live.request(); return out;
+}
+/* 置きもの 1 つだけの小さな絵（入れる・右の欄の見本）。白っぽい紙に置いて描く */
+const small = new Map<string, Promise<string>>();
+export function thingPicture(o: any, px: number, key?: string): Promise<string> {
+  const k = (key || JSON.stringify([o.kind, o.part, o.params, o.seed])) + "|" + px, hit = small.get(k); if(hit) return hit;
+  const go = (async () => {
+    await Live.first; if(Live.state !== "on") throw new Error("描けません");
+    const Ob = Objs as any, asp = Ob.aspectOf(o) as number, W = Math.max(o.size * 1.12, o.size * asp * 1.12, 30), oo = { ...o, id: "見本:" + k, rot: 0 }, kami = offKami(), K = px / W, base = "#efe6d2", pl = paperLook({ base, mottle: .1, grain: .15 }, { w: W, h: W, seed: 3 }, 0, .5), il = inkLook({ ink: "#3a2c1c", rubric: "#a8322a", accent: "#c9a54f", frameC: "#6a4a2a", inkfx: "", hdfx: "", fs: 16, lh: 2, ls: 0 }, "wove", pl.amb, [0, 0], "l", 0);
+    const th = () => { moving.set(oo.id, { cx: W / 2, cy: W / 2, size: o.size, rot: 0 }); try{ return thingsOn(0, 1, undefined, [oo]); } finally { moving.delete(oo.id); } };
+    let t = th(); if(t.waiting.length){ await Promise.allSettled(t.waiting); t = th(); }
+    const job = { W, H: W, kind: pl.kind, paper: { key: pl.key, U: pl.U }, pattern: null, ink: { key: "見本" + k, draw: (g: CanvasRenderingContext2D) => { t.ink?.draw(g); } }, inkU: { ...il.U, paperC: pl.U["base"]! }, light: { ts: 1 }, paste: t.paste, print: null, aux: t.aux, stamps: t.stamps, holes: t.holes, relief: t.relief, prog: null };
+    await kami.ready(job); kami.draw(job, { K, to: [0, 0], sz: [W, W] }, "見本"); const c = document.createElement("canvas"); c.width = c.height = Math.round(px); c.getContext("2d")!.drawImage(kami.canvas, 0, 0); return c.toDataURL("image/webp", .9);
+  })(); small.set(k, go); go.catch(() => small.delete(k)); if(small.size > 200) small.delete(small.keys().next().value!); return go;
 }
 /** 層ごと：紙（枠と頭書きも）・字・置きもの。重ね直すと、1 枚で描いた絵に戻る。
     紙だけ → 字まで → 全部、の 3 枚を描き、前の 1 枚との違いから、その層の色と濃さを逆算する */

@@ -182,15 +182,36 @@ const Export = (() => {
     } finally { late.UI.progress(null); }
     return true;
   }
+  const MAX_TALL = 32000;
+  /* 縦につないで書き出す。1 枚に入りきらない長さなら、丁の切れ目でいくつかに分ける */
+  X.joined = async (pages, opt) => {
+    opt = Object.assign({ scale: 2, bg: "none", type: "image/png" }, opt); if(opt.type === "image/jpeg" && opt.bg === "none") opt.bg = "white";
+    Figures.deselect(); Book.layoutNow();
+    const H = Math.round(S.h * opt.scale), gap = Math.round(24 * opt.scale), per = Math.max(1, Math.floor((MAX_TALL + gap) / (H + gap))), base = baseName(), out = [], ext = EXT[opt.type] || "png";
+    try{
+      for(let i = 0; i < pages.length; i += per){
+        const c = await joinVertical(pages.slice(i, i + per), opt); if(!c){ late.UI.toast("書き出しをやめました"); return null; }
+        out.push({ blob: await toBlob(c, opt.type, .93), name: base + "_縦つなぎ" + (pages.length > per ? String(i / per + 1).padStart(2, "0") : "") + "." + ext, w: c.width, h: c.height });
+      }
+    }catch(e){ late.UI.progress(null); late.UI.alert("書き出せませんでした", e.message); return null; }
+    return hand(out, base);
+  };
+  /* できた絵を、フォルダへ（裏方が無ければ、ダウンロードとして）渡す */
+  async function hand(list, base){
+    if(late.Grimoire.handlers.saveImages){ try{ await late.Grimoire.handlers.saveImages(list, { base }); }catch(e){ late.UI.progress(null); late.UI.alert("保存できませんでした", e.message || String(e)); } return list; }
+    if(list.length === 1) download(list[0].blob, list[0].name); else download(await Zip.make(list.map(o => ({ name: o.name, blob: o.blob }))), base + "_画像.zip");
+    late.UI.toast(list.length === 1 ? "書き出しました（" + list[0].w + "×" + list[0].h + "）" : list.length + " 枚を zip にまとめました"); return list;
+  }
   /* 縦につなぐ：全丁（または範囲）を縦に 1 枚へ。つなぎ目のすき間と色 */
   async function joinVertical(pages, opt){
-    const k = clamp(opt.scale || 1, .5, 4), gap = Math.round((opt.gap == null ? 24 : opt.gap) * k);
+    const k = clamp(opt.scale || 1, .5, 8), gap = Math.round((opt.gap == null ? 24 : opt.gap) * k);
     const W = Math.round(S.w * k), H = Math.round(S.h * k);
     const total = H * pages.length + gap * (pages.length - 1);
-    if(total > 32000) throw new Error("縦に長すぎます（" + total + "px）。倍率を下げるか、範囲を分けてください");
+    if(total > MAX_TALL) throw new Error("縦に長すぎます（" + total + "px）。倍率を下げるか、範囲を分けてください");
     const c = document.createElement("canvas"); c.width = W; c.height = total;
     const g = c.getContext("2d");
     if(opt.gapColor && opt.gapColor !== "none"){ g.fillStyle = opt.gapColor; g.fillRect(0, 0, W, total); }
+    else if(opt.bg && opt.bg !== "none") paintBG(g, W, total, opt.bg);
     const ok = await eachPage(pages, { label: "縦につないでいます" }, async (p, j) => { g.drawImage(await renderPage(p, { scale: k, bg: "none" }), 0, j * (H + gap)); });
     return ok ? c : null;
   }
@@ -316,8 +337,10 @@ const Export = (() => {
     return [...new Set(out)];
   }
   X.preflight = preflight;
+  /* Ctrl+E で、すぐに書き出すときの値：「書き出す」で最後に使った使い道のもの */
+  const quick = () => { const u = Prefs.get("outUse", {})[Prefs.get("outLast", "comic")] || {}; return { scale: u.scale || 2, bg: u.bg || "none", type: u.type || "image/png" }; };
   async function extra(kind, opt){
-    opt = Object.assign({ scale: Prefs.get("exScale", 2), bg: Prefs.get("exBg", "none"), type: Prefs.get("exType", "image/png") }, opt || {});
+    opt = Object.assign(quick(), opt || {});
     Figures.deselect(); Book.layoutNow();
     const all = Array.from({ length: Book.n }, (_, i) => i);
     const pages = opt.pages || all;
@@ -339,15 +362,7 @@ const Export = (() => {
       else if(kind === "desk"){ const c = await deskShot(opt.pages || [Book.cur].concat(all.filter(p => p !== Book.cur)).slice(0, opt.count || 1), opt); if(c) files.push({ blob: await toBlob(c, "image/jpeg", .92), name: base + "_置き撮り.jpg", w: c.width, h: c.height }); }
     }catch(e){ late.UI.alert("書き出せませんでした", e.message); return null; }
     if(!files.length){ late.UI.toast("書き出しをやめました"); return null; }
-    if(late.Grimoire.handlers.saveImages){ await late.Grimoire.handlers.saveImages(files, { base }); return files; }
-    for(const f of files){
-      const a = document.createElement("a"); a.href = URL.createObjectURL(f.blob); a.download = f.name;
-      document.body.appendChild(a); a.click(); a.remove();
-      setTimeout(() => URL.revokeObjectURL(a.href), 8000);
-      await sleep(250);
-    }
-    late.UI.toast("書き出しました：" + files.map(f => f.name).join("、"));
-    return files;
+    return hand(files, base);
   }
   X.extra = extra;
   X.psd = psd;
@@ -374,7 +389,7 @@ const Export = (() => {
   }
   /* 書き出しの本体。handlers.saveImages があればそちら（ランチャー）へ渡す */
   async function run(opt){
-    opt = Object.assign({ scope: "current", scale: Prefs.get("exScale", 2), bg: Prefs.get("exBg", "none"), type: Prefs.get("exType", "image/png"), spread: false }, opt || {});
+    opt = Object.assign({ scope: "current", spread: false }, quick(), opt || {});
     if(opt.type === "image/jpeg" && opt.bg === "none") opt.bg = "white";
     // 書き出す前の点検：知らせるだけで止めない
     const warn = preflight();
@@ -423,18 +438,7 @@ const Export = (() => {
       if(!out.length){ late.UI.toast("書き出しをやめました"); return null; }
       late.UI.toast("書き出しをやめました（できた " + out.length + " 枚だけ保存します）");
     }
-    if(late.Grimoire.handlers.saveImages){
-      try{ await late.Grimoire.handlers.saveImages(out, { base, opt }); }
-      catch(err){ late.UI.alert("保存できませんでした", err.message || String(err)); }
-      return out;
-    }
-    if(out.length === 1) download(out[0].blob, out[0].name);
-    else {
-      const zip = await Zip.make(out.map(o => ({ name: o.name, blob: o.blob })));
-      download(zip, base + "_画像.zip");
-    }
-    late.UI.toast(out.length === 1 ? "画像を書き出しました（" + out[0].w + "×" + out[0].h + "）" : out.length + "枚を zip にまとめました");
-    return out;
+    return hand(out, base);
   }
   X.run = run;
   X.exportCurrent = () => run({ scope: "current" });

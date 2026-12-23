@@ -4,8 +4,9 @@
 import { Bus } from "../base/dom.js";
 import { late } from "../base/late.js";
 import { clamp, debounce } from "../base/util.js";
+import { Keep } from "./keep.ts";
+import { KEEP_STEPS, Rec } from "./rec.ts";
 import { Book } from "../layout/book.js";
-import { S } from "../parts/themes.js";
 
 const Sel = (() => {
   function topBlock(n){
@@ -110,137 +111,98 @@ const Sel = (() => {
 })();
 
 /* =========================================================
-   取り消し・やり直し（変化が落ち着いた時点の写しを積む）
+   取り消し・やり直し
+   変わった段落と設定だけを 1 手にして、そのままファイルへ書き足す（rec.ts と keep.ts）。
+   字は 0.3 秒手が止まるか 1 秒続いたら書く。続けて打った分は、元に戻すときは 1 手にまとめる。
+   日本語の変換中は書かない（確定前のかなを残さないため）
 ========================================================= */
 const Hist = (() => {
-  const H = { undo: [], redo: [], max: 300, settled: null, pending: false, suspended: 0, obs: null, groupSel: null };
+  const rec = new Rec();
+  const H = { rec, max: KEEP_STEPS, pending: false, suspended: 0, obs: null, before: null };
   const LAYOUT_ATTRS = new Set(["data-gap", "data-b", "data-bh"]);
+  let firstAt = 0, groupAt = 0, run = 0, first = true;
+  const writeLater = debounce(() => write(), 300), endLater = debounce(() => { if(Book.composing){ endLater(); return; } write(); groupAt = 0; H.before = null; }, 650);
+  const caret = () => { const s = Sel.save(); return s ? [s.a.b, s.a.o, s.b.b, s.b.o] : null; };
+  const toSel = c => c ? { a: { b: c[0], o: c[1] }, b: { b: c[2], o: c[3] } } : null;
 
-  function snapshot(){
-    return {
-      flow: Book.flow.cloneNode(true),
-      back: Book.freeBack.cloneNode(true),
-      front: Book.freeFront.cloneNode(true),
-      S: JSON.stringify(S),
-      sel: Sel.save(),
-      at: Date.now()
-    };
-  }
-  function same(a, b){
-    return a && b && a.S === b.S && a.flow.isEqualNode(b.flow) && a.back.isEqualNode(b.back) && a.front.isEqualNode(b.front);
-  }
-  const settleLater = debounce(settle, 650);
-  function settle(){
+  /* いまの違いを 1 手にして送る */
+  function write(force){
     if(!H.pending) return;
-    // 日本語の変換中（候補を選んでいる間）は区切らない：確定前のかなを取り消しの段に残さない
-    if(Book.composing){ settleLater(); return; }
-    H.pending = false;
-    const now = snapshot();
-    now.selBefore = H.groupSel; H.groupSel = null;
-    if(H.settled && !same(H.settled, now)){
-      H.undo.push(H.settled);
-      if(H.undo.length > H.max) H.undo.shift();
-      H.redo.length = 0;
-    }
-    H.settled = now;
-    Bus.emit("hist");
+    if(Book.composing && !force){ writeLater(); return; }
+    writeLater.cancel(); H.pending = false; firstAt = 0;
+    const l = rec.tick(run, first ? H.before : null, caret());
+    if(l){ first = false; Keep.push(l); Bus.emit("hist"); }
   }
-  let groupAt = 0;
   /* 変更が始まる直前の入力位置を覚える（取り消したとき、そこへ戻す） */
-  function mark(){
-    if(H.suspended || H.pending || H.groupSel) return;
-    H.groupSel = Sel.save();
-  }
+  function mark(){ if(H.suspended || groupAt || H.before) return; H.before = caret(); }
   function note(){
     if(H.suspended) return;
+    const now = Date.now();
     // 長く打ち続けても、3 秒ほどで一区切りにする（変換中は除く）
-    if(H.pending && Date.now() - groupAt > 3000 && !Book.composing){ settleLater.cancel(); settle(); }
-    if(!H.pending){ groupAt = Date.now(); if(!H.groupSel) H.groupSel = Sel.save(); }
-    H.pending = true;
-    settleLater();
+    if(groupAt && now - groupAt > 3000 && !Book.composing){ write(); groupAt = 0; H.before = null; }
+    if(!groupAt){ groupAt = now; run = rec.newRun(); first = true; if(!H.before) H.before = caret(); }
+    if(!H.pending){ H.pending = true; firstAt = now; }
+    if(now - firstAt > 1000 && !Book.composing) write(); else writeLater();
+    endLater();
     Bus.emit("dirty");
   }
-  function commit(){ if(H.pending && !Book.composing){ settleLater.cancel(); settle(); } }
+  /* ここまでを 1 手として区切る。次の変更は、別の手になる */
+  function commit(){ if(Book.composing) return; write(); endLater.cancel(); groupAt = 0; H.before = null; }
   function isReal(m){
     if(m.type !== "attributes") return true;
     if(LAYOUT_ATTRS.has(m.attributeName)) return false;
     // 自由配置の図の style は data-* から作るだけなので数えない
     if(m.attributeName === "style" && m.target.closest && m.target.closest(".pg-free") && m.target.tagName === "FIGURE") return false;
+    // 画面だけの印（変換中・つかんでいる最中）の付け外しは、変更ではない
+    if(m.attributeName === "class"){ const f = s => (s || "").split(/\s+/).filter(x => x && x !== "wet" && x !== "is-dragging" && x !== "lifted").join(" "); if(f(m.oldValue) === f(m.target.className)) return false; }
     return true;
   }
   function suspend(fn){
     if(H.obs && !H.suspended){ const pend = H.obs.takeRecords(); if(pend.some(isReal)) note(); }
     H.suspended++;
     try{ return fn(); }
-    finally{
-      if(H.obs) H.obs.takeRecords();
-      H.suspended--;
-    }
+    finally{ if(H.obs) H.obs.takeRecords(); H.suspended--; }
   }
-  function apply(sn, sel){
-    suspend(() => {
-      Book.flow.replaceChildren(...Array.from(sn.flow.cloneNode(true).childNodes));
-      Book.freeBack.replaceChildren(...Array.from(sn.back.cloneNode(true).childNodes));
-      Book.freeFront.replaceChildren(...Array.from(sn.front.cloneNode(true).childNodes));
-      if(sn.S !== JSON.stringify(S)){
-        const o = JSON.parse(sn.S);
-        for(const k of Object.keys(S)) if(!(k in o)) delete S[k];
-        Object.assign(S, o);
-        Book.applyStyle({ soon: true });
-        Bus.emit("style");
-      }
-    });
+  /* 戻した・やり直した姿を、紙と画面に行き渡らせる */
+  function settle(r){
+    if(r.styled){ Book.applyStyle({ soon: true }); Bus.emit("style"); }
     Bus.emit("restored");
     late.Figures.relayoutFree();
     Book.layoutNow();
-    const sv = sel || sn.sel;
+    const sv = toSel(r.caret);
     if(sv && Sel.restore(sv)) Book.revealCaret();
-    Bus.emit("dirty");
+    Bus.emit("dirty"); Bus.emit("hist");
   }
-  function undo(){
+  function go(what){
     if(Book.composing) return false;
     commit();
-    if(!H.undo.length) return false;
-    const prev = H.undo.pop();
-    const leaving = H.settled || snapshot();
-    H.redo.push(leaving);
-    H.settled = prev;
-    H.groupSel = null;
-    // 入力位置は「取り消した変更が始まった所」へ
-    apply(prev, leaving.selBefore || prev.sel);
-    Bus.emit("hist");
-    return true;
+    let r = null; suspend(() => { r = rec[what](); });
+    if(!r) return false;
+    Keep.push([r.line]); settle(r); return true;
   }
-  function redo(){
-    if(Book.composing) return false;
-    commit();
-    if(!H.redo.length) return false;
-    const next = H.redo.pop();
-    H.undo.push(H.settled || snapshot());
-    H.settled = next;
-    H.groupSel = null;
-    apply(next, next.sel);
-    Bus.emit("hist");
-    return true;
+  const undo = () => go("undo"), redo = () => go("redo");
+  /* いまの紙から、新しい記録を始める */
+  function reset(name){
+    writeLater.cancel(); endLater.cancel(); H.pending = false; groupAt = 0; H.before = null;
+    if(H.obs) H.obs.takeRecords();
+    rec.start(); Keep.begin(rec.head(APP_VERSION), name || ""); Bus.emit("hist");
   }
-  function reset(){
-    H.undo.length = 0; H.redo.length = 0; H.pending = false; settleLater.cancel(); H.groupSel = null;
-    H.settled = snapshot();
-    Bus.emit("hist");
+  /* 読んだ原稿の続きから始める（戻れる手も引き継ぐ） */
+  function resume(y, info, last){
+    writeLater.cancel(); endLater.cancel(); H.pending = false; groupAt = 0; H.before = null;
+    suspend(() => rec.open(y)); Keep.attach(info, last); Bus.emit("hist");
   }
+  /* 窓を閉じる瞬間：変換の途中でも、いまある分を残す。送りきれなければ false */
+  function last(){ if(H.obs && H.obs.takeRecords().some(isReal)) note(); write(true); return Keep.last(); }
   function init(){
-    H.obs = new MutationObserver(list => {
-      if(H.suspended) return;
-      if(list.some(isReal)) note();
-    });
-    const opt = { childList: true, subtree: true, characterData: true, attributes: true };
-    H.obs.observe(Book.flow, opt);
-    H.obs.observe(Book.freeBack, opt);
-    H.obs.observe(Book.freeFront, opt);
+    H.obs = new MutationObserver(list => { if(H.suspended) return; if(list.some(isReal)) note(); });
+    const opt = { childList: true, subtree: true, characterData: true, attributes: true, attributeOldValue: true };
+    for(const b of [Book.flow, Book.freeBack, Book.freeFront]) H.obs.observe(b, opt);
+    // 見張りの取りこぼしが無いか、手の空いたときに全部の段落を見直す
+    setInterval(() => { if(!H.pending && !Book.composing && !groupAt && document.visibilityState === "visible" && rec.check()){ console.warn("見張りの取りこぼしを直しました"); note(); } }, 45000);
   }
-  const canUndo = () => H.undo.length > 0 || H.pending;
-  const canRedo = () => H.redo.length > 0;
-  return { init, note, mark, commit, suspend, undo, redo, reset, canUndo, canRedo, snapshot, H };
+  const canUndo = () => rec.canUndo || H.pending, canRedo = () => rec.canRedo;
+  return { init, note, mark, commit, suspend, undo, redo, reset, resume, last, canUndo, canRedo, H };
 })();
 
 Object.assign(late, { Hist });

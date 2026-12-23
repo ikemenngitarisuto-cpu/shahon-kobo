@@ -3,7 +3,6 @@
    本文の中の図：figure.fig（本文の塊として並ぶ／回り込む）
    自由配置の図：.pg-free の中の figure.fig.free（紙の上の好きな位置）
 ========================================================= */
-import { icon } from "../app/icons.js";
 import { $, Bus, Prefs, h, readAsDataURL } from "../base/dom.js";
 import { late } from "../base/late.js";
 import { clamp, r2, rafOnce } from "../base/util.js";
@@ -379,73 +378,22 @@ const Figures = (() => {
   };
 
   /* ---------- 選択枠と道具棚 ---------- */
-  let box = null, bar = null;
+  let box = null;
   function buildUI(){
     box = h("div", { class: "selbox", id: "selbox" },
       h("div", { class: "fh fh-nw", "data-h": "nw" }), h("div", { class: "fh fh-ne", "data-h": "ne" }),
       h("div", { class: "fh fh-sw", "data-h": "sw" }), h("div", { class: "fh fh-se", "data-h": "se" }),
       h("div", { class: "fh fh-rot", "data-h": "rot", title: "回転（Shiftで15°ずつ）" }));
-    bar = h("div", { class: "figbar", id: "figbar" });
-    Book.ui.appendChild(box); Book.ui.appendChild(bar);
+    Book.ui.appendChild(box);
     box.addEventListener("mousedown", onHandleDown);
-    bar.addEventListener("mousedown", e => { if(e.target.closest("button,select,input")) e.preventDefault(); });
     Book.ui.appendChild(h("div", { class: "dropline", id: "dropline" }, h("span", { class: "dl-lab" })));
     Book.ui.appendChild(h("div", { class: "dropzone", id: "dropzone" }, h("span", { class: "dz-lab" })));
     Book.ui.appendChild(h("div", { class: "dropghost", id: "dropghost" }));
   }
-  function btn(ic, title, fn, on, cls){
-    const b = h("button", { class: "fb" + (on ? " on" : "") + (cls ? " " + cls : ""), title, html: ic.startsWith("<") ? ic : icon(ic, 17) });
-    b.addEventListener("click", e => { e.preventDefault(); fn(e); });
-    return b;
-  }
-  function paintBar(){
-    const f = G.selected();
-    bar.innerHTML = "";
-    if(!f) return;
-    if(f.dataset.oid){
-      late.Objs.paintBar(f, bar, btn);
-      bar.append(h("span", { class: "fsep" }), btn("rotate", "回転をもどす", () => { const o = late.Objs.byId(f.dataset.oid); if(o) late.Objs.change(o, x => { x.rot = 0; }); }));
-      return;
-    }
-    const pl = placeOf(f), free = isFree(f), multi = cells(f).length > 1;
-    const sep = () => h("span", { class: "fsep" });
-    if(!free){
-      bar.append(
-        btn("wrapL", "左に置いて文字を回り込ませる", () => setPlace(f, "wrap-s"), pl === "wrap-s"),
-        btn("wrapR", "右に置いて文字を回り込ませる", () => setPlace(f, "wrap-e"), pl === "wrap-e"),
-        sep(),
-        btn("figL", "左寄せ（回り込みなし）", () => setPlace(f, "al-l"), pl === "al-l"),
-        btn("figC", "中央（回り込みなし）", () => setPlace(f, ""), pl === ""),
-        btn("figR", "右寄せ（回り込みなし）", () => setPlace(f, "al-r"), pl === "al-r"),
-        sep(),
-        btn("free", "自由配置（文字と関係なく紙の上に置く）", () => setPlace(f, "free"))
-      );
-    } else {
-      bar.append(
-        btn("figC", "本文の流れに戻す", () => setPlace(f, "")),
-        btn(f.parentNode === Book.freeBack ? "front" : "back", f.parentNode === Book.freeBack ? "文字より前へ" : "文字の後ろへ", () => setLayer(f, f.parentNode !== Book.freeBack)),
-        btn("rotate", "回転をもどす", () => { Hist.commit(); setRot(f, 0); after(f); })
-      );
-    }
-    bar.append(sep(),
-      btn("sizeDn", "小さく", () => stepWidth(f, -1)),
-      h("span", { class: "fval", text: Math.round(widthOf(f)) + "%" }),
-      btn("sizeUp", "大きく", () => stepWidth(f, 1)),
-      sep(),
-      btn("caption", "説明文をつける・外す", () => toggleCaption(f), !!f.querySelector("figcaption")),
-      btn("number", "図番号をつける・外す", () => toggleNumber(f), !!f.querySelector("figcaption") && f.dataset.no !== "off"),
-      sep(),
-      btn("addPanel", "隣にもう一枚並べる", () => pickFiles(files => addPanels(f, files), true)),
-      btn("replace", multi ? "選んだ一枚を差し替える" : "画像を差し替える", () => pickFiles(files => replaceImage(f, files[0], G.cellIdx))),
-      btn("trash", "削除（Delete）", () => remove(f), false, "danger")
-    );
-  }
-  G.paintBar = paintBar;
   function syncBox(){
     if(!box) return;
     const f = G.selected();
-    const dl = $("#dropline");
-    if(!f){ box.style.display = "none"; bar.style.display = "none"; return; }
+    if(!f){ box.style.display = "none"; return; }
     const z = Book.z, fitR = Book.fit.getBoundingClientRect();
     let x, y, w, hh, rot = 0;
     if(isFree(f)){
@@ -459,24 +407,7 @@ const Figures = (() => {
     box.style.transform = rot ? "rotate(" + rot + "deg)" : "";
     box.classList.toggle("free", isFree(f));
     box.classList.toggle("armed", !G.armed);
-    if(!bar.childNodes.length || bar._for !== f || bar._stamp !== stampOf(f)){ paintBar(); bar._for = f; bar._stamp = stampOf(f); }
-    bar.style.display = "flex";
-    // 道具棚は図の上、はみ出すなら下
-    const deskR = Book.desk.getBoundingClientRect();
-    const u = late.UI.scale(), bw = bar.offsetWidth * u, bh = bar.offsetHeight * u;
-    // 自由配置の図は上に回転のつまみがあるので、道具棚はもう少し上へ
-    const lift = isFree(f) ? 48 : 12;
-    let bx = x + w / 2 - bw / 2, by = y - bh - lift;
-    const topLimit = deskR.top - fitR.top + 6;
-    if(by < topLimit) by = y + hh + 14;
-    if(by + bh > deskR.bottom - fitR.top - 6 && y - bh - lift > topLimit) by = y - bh - lift;
-    if(by + bh > deskR.bottom - fitR.top - 6) by = Math.max(topLimit, deskR.bottom - fitR.top - bh - 6);
-    const minX = deskR.left - fitR.left + 6, maxX = deskR.right - fitR.left - bw - 6;
-    bx = clamp(bx, minX, Math.max(minX, maxX));
-    bar.style.left = bx + "px"; bar.style.top = by + "px";
-    void dl;
   }
-  function stampOf(f){ return f.className + "|" + (f.style.width || f.dataset.fw) + "|" + (f.querySelector("figcaption") ? 1 : 0) + (f.dataset.no || "") + "|" + (f.parentNode && f.parentNode.id); }
   G.syncBox = rafOnce(syncBox);
 
   /* ---------- つまみ：拡大縮小・回転 ---------- */
@@ -533,7 +464,6 @@ const Figures = (() => {
         applyFree(f);
       } else f.style.width = Math.round(nw) + "%";
       syncBox();
-      bar._stamp = "";
     };
     const up = () => {
       document.removeEventListener("mousemove", move); document.removeEventListener("mouseup", up);
@@ -837,6 +767,7 @@ const Figures = (() => {
     placeCopy(src);
   }
   G.pasteFigureHTML = pasteFigureHTML;
+  G.duplicate = f => placeCopy(f);
   function placeCopy(src){
     Hist.commit();
     const f = adopt(src.cloneNode(true));
@@ -887,7 +818,7 @@ const Figures = (() => {
   /* ---------- マウス ---------- */
   function onMouseDown(e){
     if(e.button !== 0) return;
-    if(e.target.closest("#ui .figbar, #ui .selbox .fh")) return;
+    if(e.target.closest("#ui .selbox .fh")) return;
     const cap = e.target.closest("figcaption");
     let f = e.target.closest("figure.fig");
     // Alt＋クリックで、文字の後ろの図を選ぶ
@@ -898,7 +829,7 @@ const Figures = (() => {
       }
     }
     if(!f || !(Book.flow.contains(f) || Book.inFree(f))){
-      if(G.sel && !e.target.closest("#figbar, #panel, .sheet-modal")) deselect();
+      if(G.sel && !e.target.closest("#strip, #top, #panel, #pop, #veil, .shelf, #ishelf, #status, #rail")) deselect();
       return;
     }
     if(cap){ select(f, { keepCaret: true }); return; }         // 説明文はふつうに書ける
@@ -990,7 +921,7 @@ const Figures = (() => {
       remove(f); return;
     }
     if(f.dataset.oid && ctrl && (k === "d" || k === "D")){ e.preventDefault(); e.stopPropagation(); late.Objs.duplicate(f.dataset.oid); return; }
-    if(f.dataset.oid && ctrl && /^[cxCX]$/.test(k)){ e.preventDefault(); e.stopPropagation(); late.UI.toast("置きものは、手元バーの「複製」（Ctrl+D）で増やせます"); return; }
+    if(f.dataset.oid && ctrl && /^[cxCX]$/.test(k)){ e.preventDefault(); e.stopPropagation(); late.UI.toast("置きものは、上の帯の「複製」（Ctrl+D）で増やせます"); return; }
     if(ctrl && (k === "c" || k === "C")){ e.preventDefault(); e.stopPropagation(); copyFig(f, false); return; }
     if(ctrl && (k === "x" || k === "X")){ e.preventDefault(); e.stopPropagation(); copyFig(f, true); return; }
     if(isFree(f) && /^Arrow/.test(k)){

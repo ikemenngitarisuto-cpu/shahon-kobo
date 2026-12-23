@@ -6,10 +6,11 @@
      **太字**　｜漢字《かんじ》（漢字だけなら｜は省ける）　《《傍点》》　[[黒塗り]]
    同じ記号で .txt に書き出せる（流し込み→書き出しで元に戻る）。
 ========================================================= */
-import { Bus, h } from "../base/dom.js";
+import { h } from "../base/dom.js";
 import { late } from "../base/late.js";
 import { Hist } from "./history.js";
 import { IO } from "./io.js";
+import { Keep } from "./keep.ts";
 import { Edit } from "../edit/editing.js";
 import { Book } from "../layout/book.js";
 
@@ -92,9 +93,7 @@ const TextIO = (() => {
       Hist.suspend(() => { Book.flow.innerHTML = toHTML(text); });
       Edit.normalizeFlow();
       Book.layoutNow();
-      Hist.reset && Hist.reset();
-      if(opt.name){ IO.name = opt.name; Bus.emit("name", IO.name); }
-      IO.setDirty && IO.setDirty(true);
+      Hist.reset(opt.name || ""); Keep.cur.make();      // 流し込んだ文章は、直さなくてもファイルに残す
       late.UI.toast("テキストを流し込みました" + (opt.name ? "：" + opt.name : "") + "（章題・節題・ルビなどの記号を読み取りました）");
     };
     IO.replaceWith("いまの原稿を閉じて、テキストを新しい原稿に流し込みます。", go, "流し込む");

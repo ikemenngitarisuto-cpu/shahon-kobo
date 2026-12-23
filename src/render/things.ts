@@ -78,10 +78,10 @@ function note(g: G2, a: At){
 }
 
 /** i 丁目の置きものを、面ごとに分ける */
-export function thingsOn(i: number, n: number, skip?: Set<string>): Things {
+export function thingsOn(i: number, n: number, skip?: Set<string>, only?: any[]): Things {
   const base: string = (S.paper && S.paper.base) || "#e7dab9", st: At[] = [], stSvg: [At, HTMLImageElement][] = [], aux: At[] = [], ink: At[] = [], inkSvg: [At, HTMLImageElement][] = [], paste: At[] = [], holes: Things["holes"] = [], rel: Relief[] = [], rk: string[] = [], waiting: Promise<unknown>[] = [];
-  for(const o of O.list() as any[]){
-    if(skip && skip.has(o.id)) continue; if(!O.pagesOf(o, n).includes(i)) continue;
+  for(const o of only || O.list() as any[]){
+    if(!only && (skip?.has(o.id) || !O.pagesOf(o, n).includes(i))) continue;
     const a = atOf(o, i), R0 = (o.params && o.params.R) || {};
     if(o.kind === "stamp"){ st.push(a); continue; }
     if(o.kind === "note"){ (o.params.pen === "pencil" ? st : ink).push(a); continue; }

@@ -2,11 +2,11 @@
    字体の一覧：装丁が使う字体のうち、入っていないものと入手先を 1 つの画面に（仕様 8.3）
 ========================================================= */
 import { icon } from "./icons.js";
-import { UI } from "./ui.js";
+import { UI } from "./ui.ts";
 import { blobToDataURL, firstFont, fontAvail, h } from "../base/dom.js";
 import { late } from "../base/late.js";
 import { esc } from "../base/util.js";
-import { Bridge } from "../doc/bridge.js";
+import { Ura } from "../doc/ura.ts";
 import { Objs } from "../edit/objects.js";
 import { FONT_INFO, MY_THEMES, S, THEMES, themeIntoS } from "../parts/themes.js";
 
@@ -64,13 +64,13 @@ const Fonts = (() => {
     const missing = list.filter(e => !e.ok);
     const onlyMissing = h("input", { type: "checkbox", checked: opt.all ? false : missing.length > 0 });
     const body = h("div", { class: "fontlist" });
-    const launcher = Bridge.on && F.dir;
-    const how = launcher
-      ? h("div", { class: "fonthow" }, h("b", { text: "入れ方（ランチャー）" }),
+    const linked = Ura.on && F.dir;
+    const how = linked
+      ? h("div", { class: "fonthow" }, h("b", { text: "入れ方" }),
           h("p", { text: "字体ファイル（.ttf／.otf／.woff2）を fonts フォルダに置いて、写本工房を開き直すだけです。Windows に入れなくても使えます。ファイル名は何でもかまいません（中の名前を読みます。.woff2 だけはファイル名を字体の名前にしてください）。" }),
-          h("button", { class: "mbtn", text: "fonts フォルダを開く", onclick: () => Bridge.rpc("reveal", { path: F.dir }).catch(e => UI.toast(e.message)) }))
+          h("button", { class: "mbtn", text: "fonts フォルダを開く", onclick: () => late.Link.reveal("fonts") }))
       : h("div", { class: "fonthow" }, h("b", { text: "入れ方" }),
-          h("p", { text: "字体ファイルを右クリックして「すべてのユーザーに対してインストール」を選び、ブラウザを開き直します。起動.bat（ランチャー）から開くと、fonts フォルダに置くだけで使えます（Windows に入れなくてよい）。" }));
+          h("p", { text: "字体ファイルを右クリックして「すべてのユーザーに対してインストール」を選び、ブラウザを開き直します。起動.bat から開くと、fonts フォルダに置くだけで使えます（Windows に入れなくてよい）。" }));
     const paint = () => {
       body.innerHTML = "";
       const rows = (onlyMissing.checked ? missing : list).slice().sort((a, b) => (b.cur - a.cur) || (a.ok - b.ok) || (b.themes.length - a.themes.length));
@@ -94,7 +94,7 @@ const Fonts = (() => {
     UI.sheet(h("div", { class: "objedit fontsheet" },
       h("div", { class: "sthead" }, h("h4", { text: "字体の一覧" }),
         h("span", { class: "phint", text: "装丁が使う字体 " + list.length + " 種のうち、" + (missing.length ? missing.length + " 種が入っていません" : "すべて入っています") }),
-        h("button", { class: "shx", title: "閉じる", html: icon("close", 14), onclick: () => UI.closeSheet() })),
+        h("button", { class: "shx", title: "閉じる", html: icon("close", 21), onclick: () => UI.closeSheet() })),
       h("label", { class: "rchk" }, onlyMissing, document.createTextNode(" 入っていないものだけ")),
       body, how,
       h("div", { class: "foot" }, h("button", { class: "mbtn primary", text: "閉じる", onclick: () => UI.closeSheet() }))), { width: "min(980px, 94vw)" });

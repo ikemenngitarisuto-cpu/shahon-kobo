@@ -5,7 +5,7 @@
    つかむ・大きさ・回すは自由配置の挿絵と同じ仕組み（Figures）で扱う。
 
    記録：{ id, kind, part, pages, page, anchor, dx, dy, size, rot, layer, params, from, touched, seed, src }
-     kind   stamp（文字の判）／draw（紙から移した絵：封蝋・浮き出し印・収入印紙・留め具）／svg（挿入タブの印）
+     kind   stamp（文字の判）／draw（紙から移した絵：封蝋・浮き出し印・収入印紙・留め具）／svg（朱印・魔法陣などの印）
      pages  this（この丁だけ）／first（最初の丁）／last（最後の丁）／all（すべての丁）
      anchor 紙の 9 か所（tl tc tr ml mc mr bl bc br）と、頭書きの下端（hl hc hr）・脚の上端（fl fc fr）。中心＝基準点＋(dx, dy)
      size   幅（紙の上の px）。rot は度
@@ -166,8 +166,8 @@ const Objs = (() => {
     }
     return c;
   }
-  function addNote(at){
-    const p = { text: "要確認", pen: "red", font: "pen", fs: 22 };
+  function addNote(at, pen){
+    const p = { text: "要確認", pen: PENS[pen] ? pen : "red", font: "pen", fs: 22 };
     Object.assign(p, noteMeasure(p));
     const o = { kind: "note", part: "note", pages: "this", page: Book.cur || 0, layer: "front", size: p.cw, rot: -4, params: p };
     const pt = at || { x: S.w * .7, y: S.h * .2 };
@@ -666,7 +666,7 @@ const Objs = (() => {
     return add(o);
   }
 
-  /* ---------- 名前と、手元バーの中身 ---------- */
+  /* ---------- 名前 ---------- */
   function labelOf(o){
     if(!o) return "";
     if(o.kind === "stamp"){ const t = (resolved(o.params.spec || {}).t || []).filter(Boolean).join(" "); return "判「" + t.replace(/\s+/g, " ").slice(0, 14) + "」"; }
@@ -674,36 +674,6 @@ const Objs = (() => {
     if(o.kind === "svg") return SVG_LABEL[o.part] || "印";
     if(o.kind === "note") return "書き込み「" + String(o.params.text || "").replace(/\s+/g, " ").slice(0, 12) + "」";
     return "置きもの";
-  }
-  function paintBar(f, bar, btn){
-    const o = byId(f.dataset.oid); if(!o) return false;
-    const sel = h("select", { class: "objpages", title: "どの丁に出すか", onchange: e => change(o, x => { x.pages = e.target.value; if(x.pages === "this") x.page = +f.dataset.p || 0; }) },
-      ...PAGES_LABEL.map(([v, l]) => h("option", { value: v, text: l, selected: (o.pages || "this") === v })));
-    const items = [h("span", { class: "objname", text: labelOf(o) }), sel];
-    if(o.kind === "stamp") items.push(btn("edit", "判の文字を書き換える", () => editText(o)));
-    if(o.kind === "note") items.push(btn("edit", "書き込みを直す", () => editNote(o)));
-    if(o.kind === "stamp") items.push(btn("brush", "判の色", () => editColor(o)));
-    // 判のかすれ（仕様 4.3）
-    if(o.kind === "stamp"){
-      const kv = o.params.kasure == null ? 1 : o.params.kasure;
-      items.push(h("select", { class: "objpages", title: "かすれ", onchange: e => change(o, x => { x.params.kasure = +e.target.value; }) },
-        ...KASURE.map(([v, l]) => h("option", { value: v, text: "かすれ：" + l, selected: Math.abs(v - kv) < .05 }))));
-    }
-    // 封蝋・収入印紙・テープの色（仕様 4.3）
-    const ck = o.kind === "draw" ? DRAW_COLOR[o.part] : null;
-    if(ck){
-      const cur = (o.params.R || {})[ck.key] || ck.def;
-      items.push(h("select", { class: "objpages", title: "色", onchange: e => change(o, x => { x.params.R = Object.assign({}, x.params.R, { [ck.key]: e.target.value }); }) },
-        ...ck.list.map(([v, l]) => h("option", { value: v, text: "色：" + l, selected: v === cur }))));
-    }
-    if(o.kind === "stamp" || o.kind === "draw") items.push(btn("reseed", "押し直す（傾きとかすれを引き直す）", () => restamp(o.id)));
-    items.push(
-      btn(o.layer === "back" ? "front" : "back", o.layer === "back" ? "文字より前へ" : "文字の後ろへ", () => change(o, x => { x.layer = x.layer === "back" ? "front" : "back"; })),
-      btn("copy", "複製", () => duplicate(o.id)),
-      btn("trash", "削除（Delete）", () => remove(o.id), false, "danger")
-    );
-    bar.append(...items);
-    return true;
   }
   /* 判の文字：段ごとに打てる小窓（Enter で決める。「やめる」か外側のクリックで閉じる） */
   function editText(o){
@@ -731,12 +701,6 @@ const Objs = (() => {
     tape: { key: "tapeC", def: "#efe0a6", list: [["#efe0a6", "生成り"], ["#e8d27a", "黄"], ["#d8e4ec", "水色"], ["#e8c8c8", "桃"], ["#cfd8c0", "若草"]] }
   };
   const INKS = [["#b02a22", "朱"], ["#c0392b", "紅"], ["#2a4a8a", "藍"], ["#24345a", "紺"], ["#2a6a4a", "緑"], ["#4a2a7a", "紫"], ["#8a5a1a", "茶"], ["#1a1a1a", "墨"]];
-  function editColor(o){
-    const box = h("div", { class: "objedit" }, h("h4", { text: "判の色" }),
-      h("div", { class: "objsw" }, ...INKS.map(([c, l]) => h("button", { class: "sw", title: l, text: l, style: { background: c }, onclick: () => { late.UI.closeSheet(); change(o, x => { x.params.spec.c = c; }); } }))),
-      h("div", { class: "foot" }, h("button", { class: "mbtn", text: "やめる", onclick: () => late.UI.closeSheet() })));
-    late.UI.sheet(box, { width: "380px" });
-  }
   /* 置きものの見本（棚や一覧の小さな絵） */
   function thumbOf(o, w){
     if(o.kind === "svg") return svgURL(svgOf(o));
@@ -750,15 +714,6 @@ const Objs = (() => {
   const STAMP_GROUP = { decree: "署名と王", royal: "署名と王", minister: "署名と王", royalpass: "署名と王",
     taxpaid: "役所", court: "役所", land: "役所", archive: "役所", audit: "役所", lab: "役所", inspected: "役所", guild: "役所", circulate: "回覧と決裁", goshuin: "巡礼" };
   const stampGroup = t => STAMP_GROUP[t.kind] || "受付と区分";
-  /* 判の型を選ぶ棚 */
-  function pickStamp(at){
-    if(!at) return late.Shelf.stamp();
-    const grid = h("div", { class: "objshelf" }, ...templates().map(tpl => h("button", { class: "objcard", title: tpl.label, onclick: () => { late.UI.closeSheet(); addStampFrom(tpl, at); } },
-      h("img", { src: tplThumb(tpl), alt: "" }), h("span", { text: tpl.label }))));
-    late.UI.sheet(h("div", { class: "objedit" }, h("h4", { text: "判を選ぶ" }), grid,
-      h("div", { class: "foot" }, h("button", { class: "mbtn", text: "やめる", onclick: () => late.UI.closeSheet() }))), { width: "720px" });
-  }
-
   /* ---------- 書き出しのとき：その丁の置きものを細かく描き直した写し ---------- */
   function exportLayer(i, k, back){
     const l = document.createElement("div");
@@ -821,7 +776,7 @@ const Objs = (() => {
     sync();
   }
   return { addNote, editNote, modernize, resolved, init, sync, list, byId, add, remove, tweak, duplicate, restamp, change, fromInstance, fromRecipe, retheme, migrateLegacy, templates, addStampFrom, addSvg, addDraw,
-    avoid, boxOf, labelOf, paintBar, editText, editColor, pickStamp, thumbOf, drawThumb, tplThumb, stampGroup, exportLayer, miniLayer, themeObjects, maskRects, maxPage, centerOf, pagesOf, place, extraBoxes, variation, drawShape, svgOf, aspectOf, PENS, HANDS, KASURE, INKS, DRAW_COLOR, noteMeasure, boxFor, newId, anchorPt, PAGES_LABEL, DRAW, SVG_LABEL, O };
+    avoid, boxOf, labelOf, editText, thumbOf, drawThumb, tplThumb, stampGroup, exportLayer, miniLayer, themeObjects, maskRects, maxPage, centerOf, pagesOf, place, extraBoxes, variation, drawShape, svgOf, aspectOf, PENS, HANDS, KASURE, INKS, DRAW_COLOR, noteMeasure, boxFor, newId, anchorPt, PAGES_LABEL, DRAW, SVG_LABEL, O };
 })();
 
 Object.assign(late, { Objs });

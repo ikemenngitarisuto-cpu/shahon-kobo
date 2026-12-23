@@ -1,8 +1,9 @@
 /* =========================================================
    見本棚（装丁を見比べて選ぶ）
 ========================================================= */
-import { UI } from "./ui.js";
-import { $, Bus, Prefs, firstFont, fontAvail, h } from "../base/dom.js";
+import { Mihon } from "./mihon.ts";
+import { UI } from "./ui.ts";
+import { Bus, Prefs, firstFont, fontAvail, h } from "../base/dom.js";
 import { late } from "../base/late.js";
 import { clamp, debounce, esc, isDark } from "../base/util.js";
 import { Hist } from "../doc/history.js";
@@ -73,6 +74,15 @@ const Gallery = (() => {
     return wrap;
   }
   Gy.mini = mini;
+  /* その装丁を当てた設定（見本を描くため。いまの原稿は変えない） */
+  function dressed(t, withType, way, age){ const X = JSON.parse(JSON.stringify(S)); themeIntoS(t, withType, X, way || ""); X.age = age == null ? 1 : age; X.objs = []; X.k5 = true; return X; }
+  /* 見本の絵。前もって描いてあればそれを、無ければ本物の描き方で、それも無理なら 4.2 の描き方で */
+  Gy.picture = async (t, w, opt) => {
+    opt = opt || {};
+    if(!opt.live){ const im = Mihon.still(t.id, w); if(im){ const ok = await new Promise(r => { im.onload = () => r(true); im.onerror = () => r(false); im.loading = "eager"; }); if(ok) return im; } }
+    if(Mihon.can) try{ return await Mihon.draw(dressed(t, opt.withType !== false, opt.way, opt.age), opt.sample || SAMPLE_HTML, w, opt.alive); }catch(e){ if(/やめた/.test(String(e))) throw e; }
+    return mini(t, w, opt.withType !== false, opt.way, opt.age, opt.sample);
+  };
 
   function fontsLine(t){
     const X = themeIntoS(t, true, JSON.parse(JSON.stringify(S)));
@@ -83,7 +93,7 @@ const Gallery = (() => {
       const info = FONT_INFO[want];
       const ok = fontAvail(want) || /Yu Mincho|Palatino/.test(want);
       const used = firstFont(stack);
-      out.push("<div><b>" + lab + "</b>　" + esc(info ? info[0] : want) + (info ? '<span style="color:var(--mute2)">（' + esc(info[1]) + "）</span>" : "")
+      out.push("<div><b>" + lab + "</b>　" + esc(info ? info[0] : want) + (info ? '<span class="fontok">（' + esc(info[1]) + "）</span>" : "")
         + (ok ? ' <span class="fontok">✓ 入っています</span>' : ' <span class="fontno">未導入 → いまは「' + esc(used) + "」で表示</span>") + "</div>");
     }
     return out.join("");
@@ -118,14 +128,15 @@ const Gallery = (() => {
     const luckyBtn = h("button", { class: "mbtn gl-lucky", text: "おまかせ", title: "装丁をひとつ選んで見せます" });
     const box = h("div", { class: "gallery" },
       h("div", { class: "gl-left" },
-        h("div", { class: "gl-head" }, h("h4", { text: "見本棚 — " + THEMES.length + " の書物から選ぶ" }), search, luckyBtn),
+        h("div", { class: "gl-head" }, h("h4", { text: "見本棚　" + THEMES.length + " の装丁から選ぶ" }), search, luckyBtn),
         tabs, scroll),
       h("div", { class: "gl-right" }, prev, info,
         h("div", { class: "gl-opt" },
           h("div", { class: "gl-optlab", text: "色違い" }), wayBox,
-          h("div", { class: "gl-optlab", text: "経年" }), h("div", { class: "gl-age" }, h("span", { class: "gl-agel", text: "新品" }), ageIn, h("span", { class: "gl-agel", text: "朽ちた" }), ageOut)),
+          h("div", { class: "gl-optlab", text: "経年" }), h("div", { class: "gl-age" }, ageIn, ageOut),
+          h("div", { class: "gl-optlab", text: "一部だけ借りる" }), h("div", { class: "gl-parts" }, ...[["紙だけ", "paper", "この装丁の紙と色だけを借りる"], ["枠だけ", "frame", "この装丁の枠・頭書き・脚だけを借りる"], ["字だけ", "type", "この装丁の字体と文字組みだけを借りる"]].map(([l, k, d]) => h("button", { class: "b", text: l, title: d, onclick: () => { UI.closeSheet(); borrow(pick, k, way); } })))),
         h("div", { class: "gl-actions" },
-          h("label", { class: "rchk" }, withType, " 文字組みも着せ替える（字体・大きさ・余白・段組）"),
+          h("label", { class: "rchk" }, withType, "文字組みも着せ替える（字体・大きさ・余白・段組）"),
           applyBtn, closeBtn)));
     const sample = docSample();
     // 絞り込みの札：明るい紙／暗い紙、1 段／2 段、頭書きあり、色違いあり
@@ -152,13 +163,13 @@ const Gallery = (() => {
     });
     const paintTabs = () => tabs.querySelectorAll("button").forEach(x => x.classList.toggle("on", !query && x.dataset.g === groupSel));
     const cards = new Map();
-    let prevT = 0;
+    let prevT = 0, turn = 0;
     function showPreview(){
       clearTimeout(prevT);
       prevT = setTimeout(() => {
-        prev.innerHTML = "";
-        prev.appendChild(mini(pick, 250, withType.checked, way, age, sample));
-      }, 30);
+        const me = ++turn;
+        Gy.picture(pick, 250, { live: true, withType: withType.checked, way, age, sample, alive: () => me === turn && box.isConnected }).then(n => { if(me === turn) prev.replaceChildren(n); }, () => {});
+      }, 90);
       info.innerHTML = "<h6>" + esc(pick.name) + "</h6><p>" + esc(pick.note || "") + '</p><div class="gl-fonts">' + fontsLine(pick) + "</div>";
       if(info.querySelector(".fontno")) info.appendChild(h("button", { class: "mbtn gl-fontbtn", text: "足りない字体と入手先", onclick: () => late.Fonts.open() }));
       cards.forEach((c, id) => c.classList.toggle("sel", id === pick.id));
@@ -174,7 +185,7 @@ const Gallery = (() => {
     }
     function card(t){
       const c = h("div", { class: "gcard" + (t.id === cur ? " cur" : ""), title: t.note || "" });
-      c.appendChild(h("div", { class: "mslot", style: { height: Math.round(120 * S.h / S.w) + "px" } }));
+      c.appendChild(h("div", { class: "mslot", style: { minHeight: "188px" } }));
       c.appendChild(h("div", { class: "gname", text: t.name }));
       const on = favs().includes(t.id);
       const star = h("button", { class: "gfav" + (on ? " on" : ""), text: on ? "★" : "☆", title: on ? "お気に入りから外す" : "お気に入りに入れる" });
@@ -195,12 +206,6 @@ const Gallery = (() => {
         if(comparing) fill();
       };
       c.appendChild(pin);
-      // 部分だけ当てる：紙だけ・枠だけ・字だけ
-      const part = h("div", { class: "gparts" },
-        h("button", { text: "紙だけ", title: "この装丁の紙と色だけを借りる", onclick: e => { e.stopPropagation(); borrow(t, "paper", way); } }),
-        h("button", { text: "枠だけ", title: "この装丁の枠・頭書き・脚だけを借りる", onclick: e => { e.stopPropagation(); borrow(t, "frame", way); } }),
-        h("button", { text: "字だけ", title: "この装丁の字体と文字組みだけを借りる", onclick: e => { e.stopPropagation(); borrow(t, "type", way); } }));
-      c.appendChild(part);
       if(t.group === "mine"){
         const del = h("button", { class: "gdel", text: "×", title: "この装いを消す" });
         // 押し間違いで消えないよう、二度押しで消す
@@ -221,11 +226,9 @@ const Gallery = (() => {
       cards.set(t.id, c);
       return c;
     }
-    let n = 0;
-    function stage(c, t){
-      const slot = c.firstChild;
-      setTimeout(() => { if(slot.isConnected) slot.replaceWith(mini(t, 120, withType.checked, undefined, undefined, sample)); }, 20 + (n++) * 10);
-    }
+    // 見えた札から順に、見本の絵を入れる
+    const io = new IntersectionObserver(l => { for(const e of l) if(e.isIntersecting){ io.unobserve(e.target); const slot = e.target; Gy.picture(slot._t, 132, { alive: () => slot.isConnected }).then(x => slot.replaceChildren(x), () => {}); } }, { root: scroll, rootMargin: "300px" });
+    function stage(c, t){ const slot = c.firstChild; slot._t = t; io.observe(slot); }
     function section(title, note, list, empty){
       const grid = h("div", { class: "gl-cards" });
       for(const t of list){ const c = card(t); grid.appendChild(c); stage(c, t); }
@@ -233,13 +236,14 @@ const Gallery = (() => {
         list.length ? grid : h("div", { class: "gl-empty", text: empty || "ありません。" })));
     }
     function fill(){
-      scroll.innerHTML = ""; cards.clear(); n = 0;
+      scroll.innerHTML = ""; cards.clear();
       const q = query.trim();
       if(comparing){
         const row = h("div", { class: "gl-compare" });
         for(const id of pins){
           const t = themeById(id); if(!t) continue;
-          const col = h("div", { class: "gl-cmpcol" }, mini(t, 230, withType.checked, "", age, sample), h("div", { class: "gname", text: t.name }),
+          const slot = h("div", { style: { width: "230px", minHeight: "325px" } }); Gy.picture(t, 230, { live: true, withType: withType.checked, age, sample, alive: () => slot.isConnected }).then(x => slot.replaceChildren(x), () => {});
+          const col = h("div", { class: "gl-cmpcol" }, slot, h("div", { class: "gname", text: t.name }),
             h("div", { class: "pbtns" }, h("button", { class: "mbtn", text: "これにする", onclick: () => { pick = t; way = ""; applyPick(); } }),
               h("button", { class: "mbtn", text: "外す", onclick: () => { pins.splice(pins.indexOf(id), 1); paintCmp(); if(!pins.length){ comparing = false; paintCmp(); } fill(); } })));
           row.appendChild(col);
@@ -264,7 +268,7 @@ const Gallery = (() => {
           const ts = allThemes().filter(t => t.group === gid).filter(passes);
           if(filt.size && !ts.length) continue;
           if(gid === "mine" && !ts.length){
-            section(gname, gnote, [], "まだありません。装丁タブの「装いを登録」で、いまの装いを残せます。");
+            section(gname, gnote, [], "まだありません。メニューの「装丁…」→「いまの装いを見本棚に登録」で残せます。");
             continue;
           }
           section(gname, gnote, ts);
@@ -298,7 +302,7 @@ const Gallery = (() => {
         srcRow.innerHTML = "";
         [a, b, c].forEach((id, i) => {
           const t = themeById(id); if(!t) return;
-          const cd = h("div", { class: "gcard" }, h("div", { class: "mslot", style: { height: Math.round(120 * S.h / S.w) + "px" } }), h("div", { class: "gname", text: ["紙と墨", "枠と飾り", "字体"][i] + "：" + t.name }));
+          const cd = h("div", { class: "gcard" }, h("div", { class: "mslot", style: { minHeight: "188px" } }), h("div", { class: "gname", text: ["紙と墨", "枠と飾り", "字体"][i] + "：" + t.name }));
           srcRow.appendChild(cd); stage(cd, t);
         });
       }
@@ -311,13 +315,12 @@ const Gallery = (() => {
       scroll.appendChild(h("div", { class: "gl-group" },
         h("h5", { html: "取り合わせ<small>紙と墨、枠と飾り、字体を、それぞれ別の装丁から借りて組み合わせます。</small>" }),
         h("div", { class: "gl-mix" }, ...sels.map(([lab, s]) => h("label", {}, h("span", { text: lab }), s)), lucky),
-        h("p", { class: "gl-empty", text: "飾りの色は、紙の明るさに合わせて見やすく直します。気に入った組み合わせは、当てたあと「装いを登録」で残せます。" }),
+        h("p", { class: "gl-empty", text: "飾りの色は、紙の明るさに合わせて見やすく直します。気に入った組み合わせは、当てたあと、メニューの「装丁…」→「いまの装いを見本棚に登録」で残せます。" }),
         srcRow));
       update();
     }
     function applyPick(){
       Prefs.set("withType", withType.checked);
-      $("#withType").checked = withType.checked;
       apply(pick.id, withType.checked, way, age);
       UI.closeSheet();
     }
@@ -329,7 +332,8 @@ const Gallery = (() => {
       showPreview();
       const c = cards.get(pick.id); if(c) c.scrollIntoView({ block: "nearest", behavior: "smooth" });
     };
-    ageIn.oninput = () => { age = +ageIn.value; ageOut.textContent = AGE_LABEL(age); showPreview(); };
+    const ageV = () => ageIn.style.setProperty("--v", (+ageIn.value / 2 * 100) + "%"); ageV();
+    ageIn.oninput = () => { age = +ageIn.value; ageOut.textContent = AGE_LABEL(age); ageV(); showPreview(); };
     withType.onchange = () => { Prefs.set("withType", withType.checked); fill(); };
     applyBtn.onclick = applyPick;
     closeBtn.onclick = UI.closeSheet;

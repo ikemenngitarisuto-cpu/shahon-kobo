@@ -6,12 +6,12 @@
    ・閉じるのは「×」か、棚の外をクリック（Esc に頼らない）
    紙を覆わないよう、右の欄の上に重ねて開く（暗い幕は掛けない）
 ========================================================= */
+import { DIV_CHOICES, DROPCAP_CHOICES, FRAME_CHOICES } from "./choices.ts";
 import { icon } from "./icons.js";
 import { Bus, Prefs, h } from "../base/dom.js";
 import { late } from "../base/late.js";
 import { Hist } from "../doc/history.js";
 import { Figures } from "../edit/figures.js";
-import { Objs } from "../edit/objects.js";
 import { Book } from "../layout/book.js";
 import { Heads } from "../parts/heads.js";
 import { Orn, svgURL } from "../parts/ornaments.js";
@@ -107,7 +107,7 @@ const Shelf = (() => {
     };
     grid.addEventListener("mouseleave", () => hover(null));
     search.addEventListener("input", paintGrid);
-    const x = h("button", { class: "shx", title: "閉じる", html: icon("close", 14), onclick: () => close() });
+    const x = h("button", { class: "shx", title: "閉じる", html: icon("close", 21), onclick: () => close() });
     SH.el = h("div", { class: "shelf" + (opt.wide ? " wide" : "") },
       h("div", { class: "shhead" }, h("b", { text: opt.title }), search, x),
       tabEl, grid,
@@ -154,7 +154,7 @@ const Shelf = (() => {
   }
 
   function frame(anchor){
-    const items = late.FRAME_CHOICES.map(([id, label]) => ({ id, label, group: groupOf(FRAME_GROUP, id),
+    const items = FRAME_CHOICES.map(([id, label]) => ({ id, label, group: groupOf(FRAME_GROUP, id),
       thumb: () => {
         const X = Object.assign({}, S, { w: 120, h: 168, mx: 14, mt: 14, mb: 16 });
         const sp = Heads.split(id);
@@ -196,13 +196,13 @@ const Shelf = (() => {
     道具と紋: "sword chain knot gear feather bubbles bones scales crown deco"
   };
   function divider(anchor){
-    const items = late.DIV_CHOICES.map(([id, label]) => ({ id, label, group: groupOf(DIV_GROUP, id),
+    const items = DIV_CHOICES.map(([id, label]) => ({ id, label, group: groupOf(DIV_GROUP, id),
       thumb: () => { const svg = Orn.divider(id, S.accent); const d = svgThumb("", 120, 30); if(svg) d.appendChild(h("img", { src: svgURL(svg), alt: "", style: { width: "100%", height: "100%" } })); return d; } }));
     open({ key: "divider", title: "飾り罫を選ぶ", items, current: S.divider, anchor, wide: true,
       onHover: previewer(id => { S.divider = id; }), onPick: id => commit(() => { S.divider = id; }) });
   }
   function dropcap(anchor){
-    const items = late.DROPCAP_CHOICES.map(([id, label]) => ({ id, label, group: "",
+    const items = DROPCAP_CHOICES.map(([id, label]) => ({ id, label, group: "",
       thumb: () => {
         const X = Object.assign({}, S, { dropcap: id });
         const book = h("div", { class: Book.classesFor(X, "printing") + " shdc", style: { position: "relative", width: "84px", height: "64px", overflow: "hidden", background: paperC() } });
@@ -215,7 +215,7 @@ const Shelf = (() => {
     open({ key: "dropcap", title: "頭文字を選ぶ", items, current: S.dropcap, anchor,
       onHover: previewer(id => { S.dropcap = id; }), onPick: id => commit(() => { S.dropcap = id; }) });
   }
-  /* 地模様・傷み：選ぶと紙に足す（つまみは右の欄の札に出る） */
+  /* 地模様・傷み：選ぶと紙に足す（濃さは右の欄で変える） */
   const paperThumbs = new Map();
   function paperThumb(kind, id){
     const base = paperC(), key = kind + ":" + id + ":" + base;
@@ -232,7 +232,7 @@ const Shelf = (() => {
   function paperPart(anchor, kind){
     const items = PaperParts.entries(kind).map(e => ({ id: e.id, label: e.label, group: e.group, thumb: () => paperThumb(kind, e.id) }));
     open({ key: kind, title: kind === "damage" ? "傷みを足す" : "地模様を足す", items, current: null, anchor,
-      note: "選ぶと紙に足します。濃さは右の欄の札で変えられます。",
+      note: "選ぶと紙に足します。濃さと色は、右の欄で変えられます。",
       onPick: id => {
         Hist.commit();
         S.paper = Object.assign({}, S.paper, { [id]: (S.paper || {})[id] || .6 });
@@ -241,13 +241,7 @@ const Shelf = (() => {
         Hist.note(); Bus.emit("style"); Bus.emit("dirty");
       } });
   }
-  function stamp(anchor){
-    const items = Objs.templates().map(t => ({ id: t.id, label: t.label, group: Objs.stampGroup(t), thumb: () => Objs.tplThumb(t) }));
-    open({ key: "stamp", title: "判を選ぶ", items, current: null, anchor, wide: true,
-      note: "選んだ判を、いま見ている丁に置きます。文字・色・かすれは置いたあとで変えられます。",
-      onPick: id => { const t = Objs.templates().find(x => x.id === id); if(t) Objs.addStampFrom(t); } });
-  }
-  return { open, close, frame, head, divider, dropcap, paperPart, stamp, isOpen: () => !!SH.el };
+  return { open, close, frame, head, divider, dropcap, paperPart, isOpen: () => !!SH.el };
 })();
 
 Object.assign(late, { Shelf });

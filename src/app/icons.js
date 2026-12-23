@@ -2,6 +2,11 @@
    図標（24px 格子・線画）
 ========================================================= */
 const ICONS = {
+  menu:    '<path d="M4 7h16M4 12h16M4 17h16"/>',
+  search:  '<circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L20 20"/>',
+  plus:    '<path d="M12 5v14M5 12h14"/>',
+  warn:    '<path d="M12 4l9 16H3z"/><path d="M12 10v5M12 17.5v.5"/>',
+  dots:    '<circle cx="5" cy="12" r="1.4" fill="currentColor"/><circle cx="12" cy="12" r="1.4" fill="currentColor"/><circle cx="19" cy="12" r="1.4" fill="currentColor"/>',
   new:     '<path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4"/><path d="M12 11v6M9 14h6"/>',
   open:    '<path d="M3 7h6l2 2h10v10H3z"/><path d="M3 10h18"/>',
   save:    '<path d="M5 3h11l3 3v15H5z"/><path d="M8 3v5h7V3"/><rect x="8" y="13" width="8" height="6"/>',

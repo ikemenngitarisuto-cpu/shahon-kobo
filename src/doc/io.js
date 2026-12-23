@@ -1,10 +1,16 @@
 /* =========================================================
-   保存・読み込み（原稿 v4。旧版 v2/v3 も開ける）
+   原稿を開く・新しく始める・名前を付ける・控えを取る。
+   書いた分は 1 手ごとに残る（history.js → keep.ts）ので、「保存」は要らない。
+   4.2 の形（形式 5 の .json）の読み書きと、それより前の版からの変換も、ここにある
 ========================================================= */
-import { Bus, IDB, Prefs, download, h, readAsText } from "../base/dom.js";
+import { Bus, blobToDataURL, download, h } from "../base/dom.js";
 import { late } from "../base/late.js";
-import { clamp, hashStr, uid } from "../base/util.js";
+import { hashStr, uid } from "../base/util.js";
 import { Hist, Sel } from "./history.js";
+import { Keep } from "./keep.ts";
+import { matomeru, yomu } from "./kiroku.ts";
+import { KEEP_STEPS } from "./rec.ts";
+import { Ura } from "./ura.ts";
 import { Edit } from "../edit/editing.js";
 import { Figures } from "../edit/figures.js";
 import { Objs } from "../edit/objects.js";
@@ -14,7 +20,7 @@ import { PaperParts } from "../parts/paper_parts.js";
 import { DEF, S, THEME_MAP, paperOf } from "../parts/themes.js";
 
 const IO = (() => {
-  const O = { name: "", dirty: false, savedAt: null, autoAt: null };
+  const O = { get name(){ return Keep.title; } };
 
   function flowHTML(){
     const c = Book.flow.cloneNode(true);
@@ -195,7 +201,7 @@ const IO = (() => {
     return { v: 4, S: X, flow: box.innerHTML, free: free.join(""), migrated: d.v || 2 };
   }
 
-  /* ---------- 読み込み ---------- */
+  /* ---------- 前の版の原稿・文例を、紙に広げる ---------- */
   function load(data, opt){
     opt = opt || {};
     const d = migrate(data);
@@ -212,219 +218,147 @@ const IO = (() => {
         f.classList.add("free");
         (f.dataset.z === "back" ? Book.freeBack : Book.freeFront).appendChild(f);
       }
-      Book.flow.querySelectorAll("figure").forEach(f => Figures.normalizeFig(f));
-      [...Book.freeBack.children, ...Book.freeFront.children].forEach(f => Figures.normalizeFig(f));
+      tidy();
       Book.flow.querySelectorAll("p[data-auto]").forEach(p => p.removeAttribute("data-auto"));
       Edit.normalizeFlow();
     });
-    O.name = opt.name != null ? opt.name : (d.name || O.name || "");
-    O.draftId = opt.draftId || "";
-    Figures.deselect();
-    Book.applyStyle();
-    Figures.relayoutFree();
-    Book.layoutNow();
-    Hist.reset();
-    setDirty(false);
-    Book.desk.scrollTop = 0;
-    Bus.emit("loaded", d);
-    Bus.emit("style");
+    spread(d);
+    Hist.reset(opt.name != null ? opt.name : (d.name || ""));
     if(d.migrated) late.UI.toast("旧版の原稿を新しい形式に移しました。判や封蝋は動かせる「置きもの」になっています（元のファイルはそのままです）", 5200);
     return d;
   }
   O.load = load;
+  function tidy(){ Book.flow.querySelectorAll("figure").forEach(f => Figures.normalizeFig(f)); [...Book.freeBack.children, ...Book.freeFront.children].forEach(f => Figures.normalizeFig(f)); }
+  /* 紙に広げたあと、画面に行き渡らせる */
+  function spread(d){
+    Figures.deselect();
+    Book.applyStyle();
+    Figures.relayoutFree();
+    Book.layoutNow();
+    Book.desk.scrollTop = 0;
+    Bus.emit("loaded", d || null);
+    Bus.emit("style");
+  }
+
+  /* 新しい原稿。装丁はそのまま引き継ぐ */
   function newDoc(){
-    O.handle = null; setPlace("");
     Hist.suspend(() => {
       Book.flow.innerHTML = "<p><br></p>";
       Book.freeBack.innerHTML = ""; Book.freeFront.innerHTML = "";
       S.objs = (S.objs || []).filter(o => o.from === "theme" && !o.touched);
       delete S.legacy;
+      S.title = ""; S.k5 = true;
     });
     Objs.sync();
-    O.name = ""; O.draftId = "";
-    S.title = "";
     Figures.deselect();
+    Book.applyStyle({ textures: false });
     Book.layoutNow();
-    Hist.reset();
-    setDirty(false);
+    Hist.reset("");
     Book.desk.scrollTop = 0;
     Sel.set(Book.flow.firstChild, 0);
-    Bus.emit("loaded");
+    Bus.emit("loaded", null);
   }
   O.newDoc = newDoc;
 
-  /* ---------- 変更の印 ----------
-     changeNo は直した回数、keptNo は自動保存（か保存）で残し終わった所。同じなら、失うものはない */
-  let changeNo = 0, keptNo = 0;
-  function setDirty(v){
-    if(O.dirty === v) return;
-    O.dirty = v;
-    if(v) changeNo++;
-    Bus.emit("dirtystate", v);
-  }
-  O.setDirty = setDirty;
-  O.changeNo = () => changeNo;
-  O.keptUpTo = no => { keptNo = Math.max(keptNo, no == null ? changeNo : no); };
-  O.pendingAutosave = () => O.dirty && changeNo !== keptNo;
-  Bus.on("dirty", () => { if(O.dirty) changeNo++; else setDirty(true); quietly(); });
-
-  /* ---------- ブラウザで開いたときの保存（ランチャーがあれば差し替わる） ---------- */
-  function fileName(){ return ((O.name || S.title || Book.docTitle() || "原稿").replace(/[\\/:*?"<>|]+/g, "_").trim() || "原稿") + ".json"; }
-  /* 保存先（状態の帯に常に出す） */
-  O.place = "";
-  function setPlace(p){ O.place = p || ""; Bus.emit("place", O.place); }
-  O.setPlace = setPlace;
-  O.importText = (text, opt) => late.TextIO.importAsDoc(text, opt);
-  O.useHandle = (hd, name) => { O.handle = hd; setPlace(name || (hd && hd.name) || ""); };
-  const PICK_TYPES = [{ description: "写本工房の原稿", accept: { "application/json": [".json"] } }];
-  async function writeHandle(hd){
-    const w = await hd.createWritable();
-    await w.write(JSON.stringify(serialize()));
-    await w.close();
-  }
-  async function save(asNew){
-    if(late.Grimoire.handlers.save) return late.Grimoire.handlers.save(asNew);
-    // HTML だけで開いているとき：初めの保存で場所を選び、2 回目からは同じファイルへ上書きする
-    if(window.showSaveFilePicker){
-      try{
-        if(!O.handle || asNew) O.handle = await window.showSaveFilePicker({ suggestedName: fileName(), types: PICK_TYPES });
-        await writeHandle(O.handle);
-        O.name = O.handle.name.replace(/\.json$/i, "");
-        Bus.emit("name", O.name);
-        setPlace(O.handle.name);
-        O.savedAt = new Date();
-        setDirty(false);
-        late.Start.remember(O.name, { handle: O.handle });
-        late.UI.toast("保存しました　" + O.handle.name);
-        return;
-      }catch(e){
-        if(e && e.name === "AbortError") return;
-        console.warn("上書き保存ができないので、ダウンロードで保存します", e);
-        O.handle = null;
-      }
-    }
-    if(!O.name || asNew){
-      const v = await late.UI.prompt("原稿の名前", O.name || Book.docTitle() || "無題の書");
-      if(v == null) return;
-      O.name = v.trim() || "無題の書";
-      Bus.emit("name", O.name);
-    }
-    const blob = new Blob([JSON.stringify(serialize())], { type: "application/json" });
-    download(blob, fileName());
-    O.savedAt = new Date();
-    setDirty(false);
-    late.UI.toast("原稿を保存しました（" + Math.max(1, Math.round(blob.size / 1024)) + "KB）");
-  }
-  O.save = save;
-  let openInput = null;
-  function open(){
-    if(late.Grimoire.handlers.open) return late.Grimoire.handlers.open();
-    if(window.showOpenFilePicker){
-      const go2 = async () => {
-        try{
-          const [hd] = await window.showOpenFilePicker({ types: PICK_TYPES, multiple: false });
-          const f = await hd.getFile();
-          const d = JSON.parse(await f.text());
-          load(d, { name: f.name.replace(/\.json$/i, "") });
-          O.handle = d.v === 5 ? hd : null;          // 旧版の原稿は、最初の保存で別の名前を選んでもらう（元のファイルを残すため）
-          setPlace(O.handle ? f.name : "");
-          if(O.handle) late.Start.remember(O.name || f.name.replace(/\.json$/i, ""), { handle: hd });
-          late.UI.toast("開きました：" + f.name + (O.handle ? "" : "（旧版の原稿なので、保存するときは新しい名前で）"));
-        }catch(err){ if(!err || err.name !== "AbortError") late.UI.alert("開けませんでした", (err && err.message) || "この原稿は読み込めませんでした"); }
-      };
-      O.replaceWith("いまの原稿を閉じて、別の原稿を開きます。", go2, "開く");
-      return;
-    }
-    const go = () => {
-      if(!openInput){ openInput = h("input", { type: "file", accept: ".json,application/json", style: "display:none" }); document.body.appendChild(openInput); }
-      openInput.onchange = async () => {
-        const f = openInput.files[0]; openInput.value = "";
-        if(!f) return;
-        try{
-          const d = JSON.parse(await readAsText(f));
-          load(d, { name: f.name.replace(/\.json$/i, "") });
-          late.UI.toast("開きました：" + f.name);
-        }catch(err){ late.UI.alert("開けませんでした", err.message || "この原稿は読み込めませんでした"); }
-      };
-      openInput.click();
-    };
-    O.replaceWith("いまの原稿を閉じて、別の原稿を開きます。", go, "開く");
-  }
-  O.open = open;
-
-  /* ---------- 自動保存（ブラウザでは端末の中に、ランチャーでは data\autosave に） ----------
-     4.2.1：直したあと 3 秒ほど手が止まったら、2 分を待たずに残す。打ち続けていても 15 秒ごとに残す */
-  let quietT = null, quietMs = 3000, waitFrom = 0, failN = 0;
-  /* 名前のない原稿の、下書きとしての名前（原稿ごとに別。次の原稿の自動保存に上書きされないように） */
-  O.draftId = "";
-  function newDraftId(){
-    const d = new Date(), z = (n, k) => String(n).padStart(k || 2, "0");
-    return "名前のない原稿 " + d.getFullYear() + "-" + z(d.getMonth() + 1) + "-" + z(d.getDate()) + " " + z(d.getHours()) + z(d.getMinutes()) + z(d.getSeconds()) + z(d.getMilliseconds(), 3);
-  }
-  O.autoName = () => O.name || O.draftId || (O.draftId = newDraftId());
-  O.autoNameNow = () => O.name || O.draftId;
-  async function autosave(){
-    if(!O.pendingAutosave()) return true;
-    const no = changeNo, t0 = performance.now();
-    const data = serialize();
-    try{
-      if(late.Grimoire.handlers.autosave) await late.Grimoire.handlers.autosave(data);
-      else await IDB.set("autosave", { data, at: Date.now(), name: O.name });
-      O.keptUpTo(no); failN = 0; waitFrom = 0;
-      // 大きい原稿ほど間をあける（残すのにかかる時間の 20 倍、3〜15 秒）
-      quietMs = clamp((performance.now() - t0) * 20, 3000, 15000);
-      O.autoAt = new Date();
-      Bus.emit("autosaved", O.autoAt);
-      return true;
-    }catch(e){
-      if(++failN === 2) late.UI.toast("自動保存ができていません。Ctrl+S で保存してください（" + ((e && e.message) || e) + "）", 9000);
-      return false;
-    }
-  }
-  function quietly(){
-    if(!late.Grimoire.handlers.autosave) return;
-    clearTimeout(quietT);
-    const now = Date.now(); if(!waitFrom) waitFrom = now;
-    const go = () => { if(Book.composing){ quietT = setTimeout(go, 1000); return; } autosave(); };   // 日本語の変換中は待つ
-    quietT = setTimeout(go, Math.max(200, Math.min(quietMs, waitFrom + 15000 - now)));
-  }
   /* いまの原稿を閉じて fn を行う（新しく・文例・流し込み・別の原稿を開く の共通の入口）。
-     保存していない変更があれば尋ね、「はい」なら自動保存へ残してから行う。残せなければ閉じない */
-  O.replaceWith = (ask, fn, yes) => {
-    const kept = !!late.Grimoire.handlers.autosave;
-    const run = async () => {
-      clearTimeout(quietT);
-      if(kept && !await autosave()){
-        late.UI.alert("いまの原稿を残せなかったので、閉じませんでした", "ランチャーが応答しません。「書き出し」タブのテキストの書き出しなどで文章を控えてから、起動し直してください。");
-        return;
-      }
-      fn();
-    };
-    if(!O.dirty) fn();
-    else late.UI.confirm(ask + (kept ? "保存していない変更は自動保存に残します（「開く」の「保存していない下書き」から戻せます）。" : "保存していない変更は失われます。"), run, yes);
+     書いた分はもう残っているので、ふつうは何も聞かない。残せていないときだけ、閉じずに知らせる */
+  O.replaceWith = async (ask, fn, yes) => {
+    Hist.commit();
+    if(!Ura.on){ if(Hist.canUndo()) late.UI.confirm(ask + "この開き方では、いまの原稿は残りません。", fn, yes); else fn(); return; }
+    if(await Keep.settled(8000)) fn();
+    else late.UI.confirm("いまの原稿の最後の分を、まだファイルに残せていません（" + (Keep.cur.why || "裏方が応答しません") + "）。閉じると、その分は消えるかもしれません。", fn, "それでも閉じる");
   };
-  O.autosave = autosave;
-  let autoT = null;
-  function startAutosave(sec){
-    clearInterval(autoT);
-    autoT = setInterval(autosave, Math.max(30, sec || Prefs.get("autosaveSec", 120)) * 1000);
+
+  /* ---------- 開く ---------- */
+  const text = b => new TextDecoder().decode(b);
+  /* 読んだ .shahon を紙に出す。info があれば、そのファイルの続きに書く。無ければ、別の原稿として始める */
+  function show(y, info, name){
+    if(info) Hist.resume(y, info, y.last);
+    else { Hist.suspend(() => Hist.H.rec.open(y)); }
+    Hist.suspend(tidy);
+    spread(null);
+    if(!info) Hist.reset(name || "");
   }
-  O.startAutosave = startAutosave;
-  async function recoverOffer(){
-    if(late.Grimoire.handlers.save) return false;
-    let rec = null;
-    try{ rec = await IDB.get("autosave"); }catch(e){ return false; }
-    if(!rec || !rec.data) return false;
-    const when = new Date(rec.at);
-    const t = when.toLocaleString("ja-JP", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" });
-    late.UI.confirm("前回の続き（" + t + " の自動保存" + (rec.name ? "「" + rec.name + "」" : "") + "）を開きますか？", () => {
-      load(rec.data, { name: rec.name || "" });
-      setDirty(true);
-    }, "続きを開く", "新しく始める");
+  O.show = show;
+  async function openDoc(name, ext){
+    let r; try{ r = await Ura.raw("open", { name, ext: ext || ".shahon" }); }catch(e){ late.UI.alert("開けませんでした", e.message); return false; }
+    if(r.info.ext === ".json"){ try{ load(JSON.parse(text(r.body)), { name: r.info.name }); }catch(e){ late.UI.alert("開けませんでした", (e && e.message) || "この原稿は読めませんでした"); return false; } late.UI.toast("前の版の原稿を開きました。直し始めると、同じ場所に新しい形の原稿を作ります（元のファイルは書き換えません）", 5200); return true; }
+    const y = yomu(text(r.body));
+    if(!y.ok){ broken(y, r.info); return false; }
+    const big = y.lines > 2000 ? { ...y, now: y.now.clone(), ops: y.ops.slice() } : null;      // 紙に出すと中身が動くので、まとめ直す分は写しを取っておく
+    show(y, r.info);
+    if(big) await pack(big);
+    if(r.info.cut) late.UI.toast("前に電源が切れたようです。書きかけだった最後の 1 手を除いて開きました", 5200);
     return true;
   }
-  O.recoverOffer = recoverOffer;
-  window.addEventListener("beforeunload", e => { if(O.dirty && !late.Grimoire.handlers.save){ autosave(); e.preventDefault(); e.returnValue = ""; } });
+  O.openDoc = openDoc;
+  /* 書き足した行が増えたら、300 手前からの分だけにまとめ直す */
+  async function pack(y){ try{ await Ura.call("pack", { doc: Keep.cur.doc, upto: y.last }, matomeru(y, KEEP_STEPS, APP_VERSION)); }catch(e){ console.warn("まとめ直しは、次に開いたときにします", e); } }
+  /* 途中の行が壊れていた：読める所まで開くか、控えから開くかを聞く */
+  function broken(y, info){
+    if(y.form > 6){ late.UI.alert("開けませんでした", y.why); return; }
+    const part = y.now.order.f.length > 0;
+    late.UI.sheet(h("div", {}, h("h4", { text: "「" + info.name + "」の途中が壊れています" }),
+      h("p", { text: part ? (y.bad + 1) + " 行目が読めません（全部で " + y.lines + " 行）。そこまでの姿を別の原稿として開くか、控えから開くかを選んでください。壊れたファイルは、そのまま残します。" : "土台の行が読めません。控えから開いてください。壊れたファイルは、そのまま残します。" }),
+      h("div", { class: "foot" }, h("button", { class: "mbtn", text: "やめる", onclick: () => late.UI.closeSheet() }),
+        part ? h("button", { class: "mbtn", text: "読める所まで開く", onclick: () => { late.UI.closeSheet(); show(y, null, info.name + "（読めた所まで）"); } }) : null,
+        h("button", { class: "mbtn primary", text: "控えから選ぶ", onclick: () => { late.UI.closeSheet(); late.Start.backups(info.name); } }))));
+  }
+  /* 控えは別の原稿として開く。今の原稿は上書きしない */
+  O.openBackup = async (name, file) => {
+    try{ const r = await Ura.raw("open_backup", { name, file }), y = yomu(text(r.body)); if(!y.ok){ late.UI.alert("この控えは読めませんでした", y.why); return; }
+      show(y, null, name + "（" + file.slice(5, 10) + " " + file.slice(11, 15) + " の控え）"); late.UI.toast("控えを、別の原稿として開きました。元の原稿はそのままです", 4200); }catch(e){ late.UI.alert("開けませんでした", e.message); }
+  };
+  /* 起動.bat へ落とされたファイル */
+  O.take = async f => {
+    try{
+      if(f.home){ await O.replaceWith("", () => openDoc(f.name, f.ext)); return; }
+      const r = await Ura.raw("take", { i: f.i }), n = r.info.name, x = r.info.ext;
+      if(x === ".shahon"){ const y = yomu(text(r.body)); if(!y.ok){ late.UI.alert("「" + n + "」を開けませんでした", y.why); return; } await O.replaceWith("", () => { show(y, null, n); late.UI.toast("開きました：" + n); }); }
+      else if(x === ".json") await O.replaceWith("", () => { load(JSON.parse(text(r.body)), { name: n }); late.UI.toast("開きました：" + n); });
+      else if(/^\.(txt|md|markdown)$/.test(x)) late.TextIO.importAsDoc(text(r.body), { name: n });
+      else await Figures.insertSources([await blobToDataURL(new Blob([r.body], { type: r.info.mime }))], {});
+    }catch(e){ late.UI.alert("開けませんでした", (e && e.message) || String(e)); }
+  };
+
+  /* ---------- 名前を付ける・控えを取る（Ctrl+S） ---------- */
+  async function rename(name){
+    name = String(name || "").trim(); if(!name || name === Keep.title) return true;
+    if(!Ura.on){ Keep.cur.name = Keep.cur.want = name; Bus.emit("name", name); return true; }
+    if(!Keep.cur.doc){ Keep.cur.want = name; Keep.cur.make(); if(!await Keep.settled()) return false; Bus.emit("name", Keep.title); return true; }
+    try{ Hist.commit(); await Keep.settled(); const r = await Ura.call("rename", { doc: Keep.cur.doc, name }); Keep.cur.name = r.name; Keep.cur.place = r.place; Bus.emit("name", Keep.title); Bus.emit("place", r.place); return true; }
+    catch(e){ late.UI.toast(e.message, 4200); Bus.emit("name", Keep.title); return false; }
+  }
+  O.rename = rename;
+  const firstTitle = () => { const t = Book.flow.querySelector(":scope > h1"); return t ? t.textContent.trim().replace(/\s+/g, "") : ""; };
+  async function save(asNew){
+    Hist.commit();
+    if(!Ura.on){ late.UI.alert("この開き方では残せません", "起動.bat から開くと、書き始めた時からファイルに残ります。"); return; }
+    if(!Keep.title || asNew){
+      const v = await late.UI.prompt("原稿の名前", Keep.title || firstTitle() || Book.docTitle() || "", { hint: "書いた分は、もうファイルに残っています。ここで付けるのは名前だけです。" });
+      if(v == null) return;
+      if(!await rename(v.trim() || "無題の書")) return;
+    } else Keep.cur.make();
+    if(!await Keep.settled()){ late.UI.toast("まだファイルに残せていません（" + (Keep.cur.why || "裏方が応答しません") + "）", 5200); return; }
+    try{ await Ura.call("backup", { doc: Keep.cur.doc }); late.UI.toast("控えを取りました：" + Keep.title); late.Start.remember(); }catch(e){ late.UI.toast(e.message, 4200); }
+  }
+  O.save = save;
+  O.open = () => late.Start.show({ tab: "recent" });
+  O.importText = (t, opt) => late.TextIO.importAsDoc(t, opt);
+  /* 4.2 の形で書き出す（前の版でも開けるように）。質感の強さや素材の替えは、4.2 には無いので落ちる */
+  O.export42 = async () => {
+    Hist.commit(); const name = Keep.title || Book.docTitle() || "原稿", blob = new Blob([JSON.stringify(serialize())], { type: "application/json" });
+    if(Ura.on){ const r = await Ura.call("export", { folder: name + "_前の版の形", name: name + ".json" }, blob); late.UI.toast("4.2 で開ける形で書き出しました：" + r.place, 5200); } else download(blob, name + ".json");
+  };
+  /* ほかの所で書き換わっていた・ほかの窓で開いた */
+  Bus.on("keepstuck", c => {
+    const why = c.stuck === "taken" ? "この原稿を、ほかの窓で開きました。この窓で書いた分は、もう同じファイルへは書き足せません。" : c.stuck === "gone" ? "裏方が入れ替わったため、このファイルへの続きが書けません。" : "この原稿のファイルが、ほかの所で書き換わっています。上書きせずに止めました。";
+    late.UI.sheet(h("div", {}, h("h4", { text: "どちらを使うか選んでください" }), h("p", { text: why }),
+      h("div", { class: "foot" }, h("button", { class: "mbtn", text: "ファイルのほうを開き直す", onclick: () => { late.UI.closeSheet(); openDoc(c.name); } }),
+        h("button", { class: "mbtn primary", text: "この窓の分を、別の原稿として残す", onclick: () => { late.UI.closeSheet(); Hist.reset((c.name || "原稿") + "（この窓の分）"); Keep.cur.make(); } }))), { sticky: true });
+  });
+  window.addEventListener("beforeunload", e => { if(!Hist.last()){ e.preventDefault(); e.returnValue = ""; } });
+  window.addEventListener("pagehide", () => { Hist.last(); });
   return O;
 })();
 

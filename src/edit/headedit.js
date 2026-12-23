@@ -4,9 +4,7 @@
    ・Enter で決める、Tab で次の欄、Shift＋Tab で前の欄。外をクリックしても決まる（Esc は使わない）
    ・値は S.head / S.foot に持つ（本文と同じ「元に戻す」の履歴に乗る）
 ========================================================= */
-import { icon } from "../app/icons.js";
 import { Bus, h } from "../base/dom.js";
-import { late } from "../base/late.js";
 import { rafOnce } from "../base/util.js";
 import { Hist } from "../doc/history.js";
 import { Book } from "../layout/book.js";
@@ -89,26 +87,8 @@ const HeadEdit = (() => {
       fontSize: (fs * z) + "px", lineHeight: (s.h * z) + "px", textAlign: s.anchor === "middle" ? "center" : s.anchor === "end" ? "right" : "left"
     });
     ed.textContent = read(s);
-    const cancel = h("button", { class: "hdx", title: "やめる（打った字を捨てる）", html: icon("close", 12) });
-    cancel.style.left = ((s.x + Math.max(40 / z, s.w)) * z + 4) + "px"; cancel.style.top = (top * z) + "px";
-    cancel.addEventListener("mousedown", e => { e.preventDefault(); close(false); });
-    // 手元バー：頭書き（脚）の種類・出す丁・欄の出し入れ
-    const st = stOf(s.which), isFoot = s.which === "foot";
-    const pagesSel = h("select", { class: "objpages", title: "どの丁に出すか" },
-      ...(isFoot ? [["last", "最後の丁"], ["all", "すべての丁"], ["none", "出さない"]] : [["first", "最初の丁"], ["all", "すべての丁"], ["none", "出さない"]])
-        .map(([v, l]) => h("option", { value: v, text: l, selected: ((st && st.pages) || (isFoot ? "last" : "first")) === v })));
-    pagesSel.addEventListener("change", () => { close(true); Hist.commit(); const o = stOf(s.which); if(o){ o.pages = pagesSel.value; } apply(); Hist.note(); });
-    const bar = h("div", { class: "figbar hdbar" },
-      h("span", { class: "objname", text: isFoot ? "脚" : "頭書き" }),
-      h("button", { class: "fb tb", text: "種類…", title: isFoot ? "脚を選ぶ" : "頭書きを選ぶ", onmousedown: e => { e.preventDefault(); close(true); late.Shelf.head(null, s.which); } }),
-      pagesSel,
-      h("button", { class: "fb tb", text: "欄…", title: "欄の出し入れと見出し（右の欄）", onmousedown: e => { e.preventDefault(); close(true); late.Panel.openSection && late.Panel.openSection("frame"); } }));
-    Book.ui.append(ed, cancel, bar);
-    bar.style.display = "flex";
-    const u = late.UI.scale();
-    bar.style.left = Math.max(4, s.x * z) + "px";
-    bar.style.top = Math.max(4, top * z - bar.offsetHeight * u - 8) + "px";
-    E.cur = { s, ed, cancel, bar, before: ed.textContent };
+    Book.ui.append(ed);
+    E.cur = { s, ed, before: ed.textContent }; Bus.emit("headedit");
     ed.focus();
     const r = document.createRange(); r.selectNodeContents(ed); const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r);
     ed.addEventListener("keydown", e => {
@@ -118,12 +98,12 @@ const HeadEdit = (() => {
       else if(e.key === "Escape"){ e.preventDefault(); close(false); }
       e.stopPropagation();
     });
-    ed.addEventListener("blur", () => setTimeout(() => { if(E.cur && E.cur.ed === ed && !(E.cur.bar && E.cur.bar.contains(document.activeElement))) close(true); }, 0));
+    ed.addEventListener("blur", () => setTimeout(() => { if(E.cur && E.cur.ed === ed) close(true); }, 0));
   }
   function close(commit){
     const c = E.cur; if(!c) return;
     E.cur = null;
-    c.ed.remove(); c.cancel.remove(); if(c.bar) c.bar.remove();
+    c.ed.remove(); Bus.emit("headedit");
     const val = c.ed.textContent.replace(/\n/g, "");
     if(commit && val !== c.before){
       Hist.commit();
@@ -176,7 +156,7 @@ const HeadEdit = (() => {
     Bus.on("zoom", () => close(true));
     Bus.on("restored", () => close(false));
   }
-  return { init, slotsOn, open, close, read, write };
+  return { init, slotsOn, open, close, read, write, current: () => E.cur && E.cur.s };
 })();
 
 export { HeadEdit };
