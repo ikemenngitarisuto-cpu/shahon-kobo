@@ -516,3 +516,29 @@ figure.fig.is-dragging{opacity:.55;}
 .hl-body .hl-note{border-left:3px solid var(--brass); background:rgba(202,162,74,.08); padding:6px 12px; margin:10px 0;}
 .hl-body .hl-hit{outline:2px solid var(--brass); outline-offset:2px; border-radius:2px;}
 .help.hl{width:100%; max-width:none; box-sizing:border-box;}
+
+/* ---------- v5 の紙 ----------
+   紙の絵は丁ごとの画布（.pg-pic）。その上に本物の本文を透明にして重ね、打つ・選ぶ・変換するのは本文のまま行う */
+#utsushi{position:fixed; left:0; top:0; width:8px; height:8px; opacity:0; pointer-events:none; z-index:-1;}
+.utsushi-out{position:absolute; left:-20000px; top:0; width:0; height:0; overflow:hidden; visibility:hidden; pointer-events:none;}
+.pg-pic{display:none; position:absolute; left:0; top:0; pointer-events:none;}
+.book.inked .pg-pic{display:block;}
+.book.inked .sheet{background:none !important; box-shadow:none !important; overflow:visible;}
+.book.inked.edge-clean .pg-pic{box-shadow:0 1px 2px rgba(0,0,0,.35), 0 18px 42px rgba(0,0,0,.48);}
+.book.inked.edge-shaped .pg-pic{filter:drop-shadow(0 2px 3px rgba(0,0,0,.42)) drop-shadow(0 14px 22px rgba(0,0,0,.42));}
+.book.inked .pg-paper, .book.inked .pg-frame, .book.inked .pg-hd, .book.inked .pg-ft, .book.inked .pg-head, .book.inked .pg-folio{visibility:hidden;}
+.book.inked .pg-over{display:none;}
+.book.inked .fig img{opacity:0 !important; box-shadow:none !important; border-color:transparent !important;}
+.book.inked .pg-obj figure.fig.obj.blend{mix-blend-mode:normal;}
+.book.inked:not(.native) .flow > :not(.wet):not(.brk), .book.inked:not(.native) .flow > :not(.wet) *, .book.inked:not(.native) .flow > :not(.wet):not(.brk)::before, .book.inked:not(.native) .flow > :not(.wet):not(.brk)::after,
+.book.inked:not(.native) .flow > :not(.wet) *::before, .book.inked:not(.native) .flow > :not(.wet) *::after, .book.inked:not(.native) .flow > :not(.wet) *::marker,
+.book.inked:not(.native) .pg-free figcaption, .book.inked:not(.native) .pg-free figcaption *, .book.inked:not(.native) .pg-free .flab{
+  color:transparent !important; -webkit-text-fill-color:transparent !important; -webkit-text-stroke-color:transparent !important; text-shadow:none !important; text-decoration-color:transparent !important;
+  -webkit-text-emphasis-color:transparent !important; text-emphasis-color:transparent !important; border-color:transparent !important; background:none !important; box-shadow:none !important; outline-color:transparent !important;
+}
+.book.inked:not(.native) .flow{column-rule-color:transparent;}
+.book.inked .flow, .book.inked .pg-free figcaption{caret-color:#1c8f79;}
+.book.inked.dark .flow{caret-color:#54cdb0;}
+.book.inked ::selection{background:rgba(64,190,160,.36); color:inherit;}
+.book.inked:not(.native) .flow > :not(.wet)::selection, .book.inked:not(.native) .flow > :not(.wet) *::selection{-webkit-text-fill-color:transparent; color:transparent;}
+body.v5wait #book{opacity:0;}

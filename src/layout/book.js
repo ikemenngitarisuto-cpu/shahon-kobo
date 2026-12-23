@@ -179,6 +179,7 @@ const Book = (() => {
   }
   async function applyTextures(){
     const tok = ++texToken;
+    if(B.v5){ applyOrnaments(); return; }      // v5 の描き方では、紙の絵を前もって作らない
     const X = S, R = paperFor(X), k = liveK();
     const geo = recipeNeedsGeo(R) ? geoFor(X) : null;
     applyOrnaments();

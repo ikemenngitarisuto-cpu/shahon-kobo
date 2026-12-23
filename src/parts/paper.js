@@ -878,7 +878,9 @@ const Paper = (() => {
     for(const tier of ["base", "mid", "top"]) for(const [k2, fn] of EXTRA[tier]) if(k2 === key){ g.save(); try{ fn(g, X, val); }finally{ g.restore(); } return true; }
     return false;
   }
-  return { render, url, dataURL, dataURLAsync, wearURL, keyOf, EXTRA, cv, grayNoise, tintNoise, upscale, blotch, blurTile, fibers, stains, OBJ_KEYS, probeStamps, probeExtras, runExtra,
+  /* v5 の描き方が、線で描く地模様だけを取り出して使うための一覧（引数は (g, W, H, k, rand, 量, …)） */
+  const PART = { leafVeins, grid, ruled, stars, nebula, ghost, frost, mildew, watermark, nailHole, speckle, flakes, stains };
+  return { PART, render, url, dataURL, dataURLAsync, wearURL, keyOf, EXTRA, cv, grayNoise, tintNoise, upscale, blotch, blurTile, fibers, stains, OBJ_KEYS, probeStamps, probeExtras, runExtra,
     wearCanvas: wear, setWorker: fn => { P0.viaWorker = fn; }, viaWorker };
 })();
 

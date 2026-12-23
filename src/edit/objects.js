@@ -817,7 +817,7 @@ const Objs = (() => {
     sync();
   }
   return { addNote, editNote, modernize, resolved, init, sync, list, byId, add, remove, tweak, duplicate, restamp, change, fromInstance, fromRecipe, retheme, migrateLegacy, templates, addStampFrom, addSvg, addDraw,
-    avoid, boxOf, labelOf, paintBar, editText, editColor, pickStamp, thumbOf, drawThumb, tplThumb, stampGroup, exportLayer, miniLayer, themeObjects, maskRects, maxPage, centerOf, pagesOf, place, extraBoxes, PAGES_LABEL, DRAW, SVG_LABEL, O };
+    avoid, boxOf, labelOf, paintBar, editText, editColor, pickStamp, thumbOf, drawThumb, tplThumb, stampGroup, exportLayer, miniLayer, themeObjects, maskRects, maxPage, centerOf, pagesOf, place, extraBoxes, variation, drawShape, svgOf, aspectOf, PENS, HANDS, KASURE, INKS, DRAW_COLOR, noteMeasure, boxFor, newId, anchorPt, PAGES_LABEL, DRAW, SVG_LABEL, O };
 })();
 
 Object.assign(late, { Objs });

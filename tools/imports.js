@@ -24,7 +24,7 @@ for(const p of list){ if(!p.endsWith(".js")) continue; const src = fs.readFileSy
   for(const n of refs){ if(own.has(n) || mine.has(n)) continue; if(owner[n] && owner[n] !== p) used.add(n); else if(!KNOWN.has(n)) missing.add(n); }
   if(missing.size){ console.log(path.relative(SRC, p) + "：どこにもない名前 " + [...missing].join(" ")); bad++; }
   const by = {}; for(const n of used) (by[owner[n]] || (by[owner[n]] = [])).push(n);
-  const rel = to => { let r = path.relative(path.dirname(p), to).split(path.sep).join("/").replace(/\.ts$/, ".js"); return r.startsWith(".") ? r : "./" + r; };
+  const rel = to => { let r = path.relative(path.dirname(p), to).split(path.sep).join("/"); return r.startsWith(".") ? r : "./" + r; };
   const order = list.slice().sort((a, b) => a < b ? -1 : 1), lines = side.concat(keep).map(n => src.slice(...n.range)); for(const q of order) if(by[q]) lines.push(`import { ${by[q].sort((a, b) => a < b ? -1 : 1).join(", ")} } from "${rel(q)}";`);
   let body = src; for(const n of imps.slice().reverse()){ let e = n.range[1]; if(body[e] === "\n") e++; body = body.slice(0, n.range[0]) + body.slice(e); }
   const at = imps.length ? imps[0].range[0] : (src.match(/^\s*(\/\*[\s\S]*?\*\/\s*\n)?/) || [""])[0].length;

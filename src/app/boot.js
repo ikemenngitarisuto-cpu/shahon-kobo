@@ -24,6 +24,7 @@ import { TableBar } from "../edit/tablebar.js";
 import { Book } from "../layout/book.js";
 import { MY_THEMES, SEED_TEXT } from "../parts/themes.js";
 import { Export } from "../render/export.js";
+import { Live } from "../render/live.ts";
 
 const Grimoire = window.Grimoire = {
   version: APP_VERSION,
@@ -114,6 +115,7 @@ Grimoire.addToSelectedFigure = async src => {
   }
   UI.setScale(Prefs.get("uiScale", null));
   Book.init();
+  Live.init();
   Hist.init();
   Edit.init();
   Figures.init();

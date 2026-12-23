@@ -477,3 +477,15 @@ figure.fig{
 .flow table.tbl.tbl--auto{width:auto;}
 .flow table.tbl.tbl--sm{font-size:.78em;}
 .book.vert .flow table.tbl{writing-mode:horizontal-tb; width:auto; max-width:none;}
+
+/* ---------- 写し取り（v5 の描く仕組みへ渡す字） ----------
+   字は約束の色で写す：金は #00ff00、紙の色で抜く所は #ff00ff、ほかは本当の色。
+   影・光・にじみは計算で付けるので、ここでは外す */
+.book.cap, .book.cap *, .book.cap *::before, .book.cap *::after{text-shadow:none !important;}
+.book.cap .sheet{background:none !important; box-shadow:none !important; overflow:visible;}
+.book.cap .pg-frame, .book.cap .pg-hd, .book.cap .pg-ft{background:none !important;}
+.book.cap .fig img{visibility:hidden;}
+.book.cap.hd-gold .flow h1, .book.cap.hd-gold .flow h2{background-image:none; color:#00ff00; -webkit-text-fill-color:#00ff00;}
+.book.cap.h1-inverse.hd-gold .flow h1{background:var(--rubric); color:var(--paper-c); -webkit-text-fill-color:currentColor;}
+.book.cap.dc-gilded .flow .dropcap{color:#00ff00; -webkit-text-stroke:.055em #140e0a; paint-order:stroke fill;}
+.book.cap .flow span.wv{border-bottom:0;}

@@ -29,7 +29,9 @@ import { Paper } from "../parts/paper.js";
 import { PaperParts } from "../parts/paper_parts.js";
 import { DEF, PAGE_SIZES, S, SAMPLE_HTML, SEED_TEXT, THEMES, THEME_MAP, applyWay, mixId, mixTheme, themeById, themeIntoS, waysOf } from "../parts/themes.js";
 import { Export, Zip } from "../render/export.js";
+import { Live, paintPage } from "../render/live.ts";
+import { kindOf } from "../render/looks.ts";
 import { PaperWorker } from "../render/paper_worker.js";
 
-const Inside = { $, $$, h, S, DEF, World, Book, Edit, Fmt, Figures, Tables, TableBar, Hist, IO, TextIO, Export, Zip, Paper, PaperParts, PaperWorker, Orn, Heads, Gallery, Panel, Sel, THEMES, THEME_MAP, themeById, themeIntoS, applyWay, waysOf, mixTheme, mixId, PAGE_SIZES, SEED_TEXT, SAMPLE_HTML, BUNREI, Prefs, Bus, Objs, HeadEdit, UI, Ribbon, Keys, Shelf, Rail, Status, Start, Fonts, Find, Help, Bridge, late };
+const Inside = { $, $$, h, S, DEF, World, Book, Edit, Fmt, Figures, Tables, TableBar, Hist, IO, TextIO, Export, Zip, Paper, PaperParts, PaperWorker, Orn, Heads, Gallery, Panel, Sel, THEMES, THEME_MAP, themeById, themeIntoS, applyWay, waysOf, mixTheme, mixId, PAGE_SIZES, SEED_TEXT, SAMPLE_HTML, BUNREI, Prefs, Bus, Objs, HeadEdit, UI, Ribbon, Keys, Shelf, Rail, Status, Start, Fonts, Find, Help, Bridge, late, Live, paintPage, kindOf };
 export { Inside };
