@@ -264,6 +264,7 @@ const Figures = (() => {
     f.style.top = r2(p * Book.pitch + fy / 100 * S.h) + "px";
     f.style.width = r2(fw / 100 * S.w) + "px";
     f.style.transform = rot ? "rotate(" + r2(rot) + "deg)" : "";
+    if(document.body.classList.contains("dragging")) Bus.emit("objmove", f);
   }
   G.applyFree = applyFree;
   function relayoutFree(){
@@ -538,9 +539,9 @@ const Figures = (() => {
       document.removeEventListener("mousemove", move); document.removeEventListener("mouseup", up);
       document.removeEventListener("mousedown", cancel, true);
       document.body.classList.remove("dragging");
-      if(cancelled){ late.UI.toast("変えるのをやめました"); return; }
+      if(cancelled){ Bus.emit("objdrop", f); late.UI.toast("変えるのをやめました"); return; }
       if(!f.dataset.oid) rememberDefaults(f);
-      after(f);
+      after(f); Bus.emit("objdrop", f);
       setTimeout(() => checkPushed(f), 80);
     };
     document.addEventListener("mousemove", move); document.addEventListener("mouseup", up);
@@ -946,7 +947,7 @@ const Figures = (() => {
       if(cancelled) document.addEventListener("contextmenu", noMenu, true);
       document.body.classList.remove("dragging"); f.classList.remove("is-dragging");
       clearDrop();
-      if(!moved || cancelled){ if(cancelled && moved) late.UI.toast("動かすのをやめました"); return; }
+      if(!moved || cancelled){ if(cancelled && moved){ Bus.emit("objdrop", f); late.UI.toast("動かすのをやめました"); } return; }
       if(!free && target && target.ref !== f){
         const wrap = f.classList.contains("wrap-s") || f.classList.contains("wrap-e");
         placeFigAtGap(f, target);
@@ -955,7 +956,7 @@ const Figures = (() => {
         renumber();
       }
       Book.layoutNow();
-      after(f);
+      after(f); Bus.emit("objdrop", f);
       select(f, { keepCaret: true });
     };
     document.addEventListener("mousemove", move); document.addEventListener("mouseup", up);

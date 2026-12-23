@@ -528,7 +528,8 @@ figure.fig.is-dragging{opacity:.55;}
 .book.inked.edge-shaped .pg-pic{filter:drop-shadow(0 2px 3px rgba(0,0,0,.42)) drop-shadow(0 14px 22px rgba(0,0,0,.42));}
 .book.inked .pg-paper, .book.inked .pg-frame, .book.inked .pg-hd, .book.inked .pg-ft, .book.inked .pg-head, .book.inked .pg-folio{visibility:hidden;}
 .book.inked .pg-over{display:none;}
-.book.inked .fig img{opacity:0 !important; box-shadow:none !important; border-color:transparent !important;}
+.book.inked .fig:not(.lifted) img{opacity:0 !important; box-shadow:none !important; border-color:transparent !important;}
+.book.inked .fig.lifted img{opacity:.82 !important;}
 .book.inked .pg-obj figure.fig.obj.blend{mix-blend-mode:normal;}
 .book.inked:not(.native) .flow > :not(.wet):not(.brk), .book.inked:not(.native) .flow > :not(.wet) *, .book.inked:not(.native) .flow > :not(.wet):not(.brk)::before, .book.inked:not(.native) .flow > :not(.wet):not(.brk)::after,
 .book.inked:not(.native) .flow > :not(.wet) *::before, .book.inked:not(.native) .flow > :not(.wet) *::after, .book.inked:not(.native) .flow > :not(.wet) *::marker,

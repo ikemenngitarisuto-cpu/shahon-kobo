@@ -100,8 +100,11 @@ export class Mirror {
     }
     while(at){ const x: Element | null = at.nextElementSibling; at.remove(); at = x; }
   }
+  private need = 0;
+  /** これから何丁か続けて写す、という区切り。いちばん先の丁まで足りるように写しを残す */
+  begin(){ this.need = 0; }
   /** 本文の写しを、いまの本文に合わせる。upto はここまでの塊で足りる、という数（長い原稿で、先の丁を作らないため） */
-  sync(upto: number){ this.flush(); this.match(B.flow, this.flow, upto); this.match(B.freeBack, this.back, 1e9); this.match(B.freeFront, this.front, 1e9); }
+  sync(upto: number){ this.flush(); this.need = Math.max(this.need, upto); this.match(B.flow, this.flow, this.need); this.match(B.freeBack, this.back, 1e9); this.match(B.freeFront, this.front, 1e9); }
 
   /* ---------- 写す ---------- */
   /** 画布の描き直しの合図に合わせて fn を動かす（同じ画面の更新の中で終わる） */
