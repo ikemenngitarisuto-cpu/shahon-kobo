@@ -1,6 +1,6 @@
 {
   "name": "shahon-kobo",
-  "version": "4.2.0",
+  "version": "4.2.1",
   "private": true,
   "description": "写本工房 — ファンタジー古書風の文書エディタ",
   "scripts": {

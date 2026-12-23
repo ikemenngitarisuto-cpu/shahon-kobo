@@ -111,7 +111,7 @@ const UI = (() => {
 const Ribbon = (() => {
   const R = {};
   const CMD = {
-    new: () => { const go = () => { IO.newDoc(); UI.toast("新しい原稿です。装丁はそのまま引き継いでいます"); }; if(Grimoire.handlers.newDoc) return Grimoire.handlers.newDoc(go); if(IO.dirty) UI.confirm("いまの原稿を閉じて、新しく始めます。保存していない変更は失われます。", go, "新しく始める"); else go(); },
+    new: () => { const go = () => { IO.newDoc(); UI.toast("新しい原稿です。装丁はそのまま引き継いでいます"); }; if(Grimoire.handlers.newDoc) return Grimoire.handlers.newDoc(go); IO.replaceWith("いまの原稿を閉じて、新しく始めます。", go, "新しく始める"); },
     open: () => IO.open(),
     save: () => IO.save(false),
     undo: () => Hist.undo(),

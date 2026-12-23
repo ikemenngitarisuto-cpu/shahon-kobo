@@ -31,11 +31,10 @@ const Start = (() => {
         Book.layoutNow();
       }
       Hist.reset();
-      IO.setDirty(true);
+      IO.setDirty(true); IO.keptUpTo();          // 開いただけの文例は、直すまで残さない（いつでも開き直せる）
       UI.toast("文例「" + b.label + "」から始めます。「○○」はクリックで丸ごと選べます");
     };
-    if(IO.dirty) UI.confirm("いまの原稿を閉じて、文例「" + b.label + "」から始めます。保存していない変更は自動保存に残っています。", go, "始める");
-    else go();
+    IO.replaceWith("いまの原稿を閉じて、文例「" + b.label + "」から始めます。", go, "始める");
   }
   async function myBunrei(){ try{ return (await IDB.get("myBunrei")) || []; }catch(e){ return []; } }
   async function saveAsBunrei(){
@@ -102,8 +101,11 @@ const Start = (() => {
       tabs, pane,
       h("label", { class: "stnever" }, never, document.createTextNode(" 次から、この画面を出さない（表示タブの「最初の画面」でいつでも開けます）"))), { width: "min(1080px, 94vw)" });
   }
-  async function openRecent(r){
-    if(r.handle){
+  function openRecent(r){
+    if(r.handle) IO.replaceWith("いまの原稿を閉じて、「" + r.name + "」を開きます。", () => openHandle(r), "開く");
+    else UI.toast("この原稿は「原稿を開く」から開いてください");
+  }
+  async function openHandle(r){
       try{
         if((await r.handle.queryPermission({ mode: "readwrite" })) !== "granted") await r.handle.requestPermission({ mode: "readwrite" });
         const f = await r.handle.getFile();
@@ -111,7 +113,6 @@ const Start = (() => {
         IO.useHandle && IO.useHandle(r.handle, f.name);
         UI.toast("開きました：" + f.name);
       }catch(e){ UI.alert("開けませんでした", (e && e.message) || "ファイルが見つかりません（動かしたか、消したかもしれません）"); }
-    } else UI.toast("この原稿は「原稿を開く」から開いてください");
   }
   /* 起動のとき：HTML だけなら前回の続き（端末の中の自動保存）と一緒に出す */
   async function boot(){

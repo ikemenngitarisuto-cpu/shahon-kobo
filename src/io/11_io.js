@@ -206,6 +206,7 @@ const IO = (() => {
       Edit.normalizeFlow();
     });
     O.name = opt.name != null ? opt.name : (d.name || O.name || "");
+    O.draftId = opt.draftId || "";
     Figures.deselect();
     Book.applyStyle();
     Figures.relayoutFree();
@@ -228,7 +229,7 @@ const IO = (() => {
       delete S.legacy;
     });
     Objs.sync();
-    O.name = "";
+    O.name = ""; O.draftId = "";
     S.title = "";
     Figures.deselect();
     Book.layoutNow();
@@ -240,14 +241,20 @@ const IO = (() => {
   }
   O.newDoc = newDoc;
 
-  /* ---------- 変更の印 ---------- */
+  /* ---------- 変更の印 ----------
+     changeNo は直した回数、keptNo は自動保存（か保存）で残し終わった所。同じなら、失うものはない */
+  let changeNo = 0, keptNo = 0;
   function setDirty(v){
     if(O.dirty === v) return;
     O.dirty = v;
+    if(v) changeNo++;
     Bus.emit("dirtystate", v);
   }
   O.setDirty = setDirty;
-  Bus.on("dirty", () => setDirty(true));
+  O.changeNo = () => changeNo;
+  O.keptUpTo = no => { keptNo = Math.max(keptNo, no == null ? changeNo : no); };
+  O.pendingAutosave = () => O.dirty && changeNo !== keptNo;
+  Bus.on("dirty", () => { if(O.dirty) changeNo++; else setDirty(true); quietly(); });
 
   /* ---------- ブラウザで開いたときの保存（ランチャーがあれば差し替わる） ---------- */
   function fileName(){ return ((O.name || S.title || Book.docTitle() || "原稿").replace(/[\\/:*?"<>|]+/g, "_").trim() || "原稿") + ".json"; }
@@ -313,8 +320,7 @@ const IO = (() => {
           UI.toast("開きました：" + f.name + (O.handle ? "" : "（旧版の原稿なので、保存するときは新しい名前で）"));
         }catch(err){ if(!err || err.name !== "AbortError") UI.alert("開けませんでした", (err && err.message) || "この原稿は読み込めませんでした"); }
       };
-      if(O.dirty) UI.confirm("保存していない変更があります。このまま別の原稿を開きますか？", go2, "開く");
-      else go2();
+      O.replaceWith("いまの原稿を閉じて、別の原稿を開きます。", go2, "開く");
       return;
     }
     const go = () => {
@@ -330,22 +336,61 @@ const IO = (() => {
       };
       openInput.click();
     };
-    if(O.dirty) UI.confirm("保存していない変更があります。このまま別の原稿を開きますか？", go, "開く");
-    else go();
+    O.replaceWith("いまの原稿を閉じて、別の原稿を開きます。", go, "開く");
   }
   O.open = open;
 
-  /* ---------- 自動保存（ブラウザでは端末の中に、ランチャーでは data\autosave に） ---------- */
+  /* ---------- 自動保存（ブラウザでは端末の中に、ランチャーでは data\autosave に） ----------
+     4.2.1：直したあと 3 秒ほど手が止まったら、2 分を待たずに残す。打ち続けていても 15 秒ごとに残す */
+  let quietT = null, quietMs = 3000, waitFrom = 0, failN = 0;
+  /* 名前のない原稿の、下書きとしての名前（原稿ごとに別。次の原稿の自動保存に上書きされないように） */
+  O.draftId = "";
+  function newDraftId(){
+    const d = new Date(), z = (n, k) => String(n).padStart(k || 2, "0");
+    return "名前のない原稿 " + d.getFullYear() + "-" + z(d.getMonth() + 1) + "-" + z(d.getDate()) + " " + z(d.getHours()) + z(d.getMinutes()) + z(d.getSeconds()) + z(d.getMilliseconds(), 3);
+  }
+  O.autoName = () => O.name || O.draftId || (O.draftId = newDraftId());
+  O.autoNameNow = () => O.name || O.draftId;
   async function autosave(){
-    if(!O.dirty) return;
+    if(!O.pendingAutosave()) return true;
+    const no = changeNo, t0 = performance.now();
     const data = serialize();
     try{
       if(Grimoire.handlers.autosave) await Grimoire.handlers.autosave(data);
       else await IDB.set("autosave", { data, at: Date.now(), name: O.name });
+      O.keptUpTo(no); failN = 0; waitFrom = 0;
+      // 大きい原稿ほど間をあける（残すのにかかる時間の 20 倍、3〜15 秒）
+      quietMs = clamp((performance.now() - t0) * 20, 3000, 15000);
       O.autoAt = new Date();
       Bus.emit("autosaved", O.autoAt);
-    }catch(e){ /* 自動保存の失敗は次の機会に */ }
+      return true;
+    }catch(e){
+      if(++failN === 2) UI.toast("自動保存ができていません。Ctrl+S で保存してください（" + ((e && e.message) || e) + "）", 9000);
+      return false;
+    }
   }
+  function quietly(){
+    if(!Grimoire.handlers.autosave) return;
+    clearTimeout(quietT);
+    const now = Date.now(); if(!waitFrom) waitFrom = now;
+    const go = () => { if(Book.composing){ quietT = setTimeout(go, 1000); return; } autosave(); };   // 日本語の変換中は待つ
+    quietT = setTimeout(go, Math.max(200, Math.min(quietMs, waitFrom + 15000 - now)));
+  }
+  /* いまの原稿を閉じて fn を行う（新しく・文例・流し込み・別の原稿を開く の共通の入口）。
+     保存していない変更があれば尋ね、「はい」なら自動保存へ残してから行う。残せなければ閉じない */
+  O.replaceWith = (ask, fn, yes) => {
+    const kept = !!Grimoire.handlers.autosave;
+    const run = async () => {
+      clearTimeout(quietT);
+      if(kept && !await autosave()){
+        UI.alert("いまの原稿を残せなかったので、閉じませんでした", "ランチャーが応答しません。「書き出し」タブのテキストの書き出しなどで文章を控えてから、起動し直してください。");
+        return;
+      }
+      fn();
+    };
+    if(!O.dirty) fn();
+    else UI.confirm(ask + (kept ? "保存していない変更は自動保存に残します（「開く」の「保存していない下書き」から戻せます）。" : "保存していない変更は失われます。"), run, yes);
+  };
   O.autosave = autosave;
   let autoT = null;
   function startAutosave(sec){
