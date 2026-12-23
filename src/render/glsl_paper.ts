@@ -113,7 +113,7 @@ const BODY: Record<KindName, string> = {
 
 export const paperFS = (k: KindName): string => HEAD + `layout(location=0) out vec4 o0; layout(location=1) out vec4 o1;
 uniform vec2 PG, PT, TO; uniform float seed, K, edge, deckle, inset, mottle, burn, scorch, foxA, grain, fiber, laid, rough, vein, kozo, amt, polish, size, inner, rivet, crease, fold, wrk, patOn, sunf;
-uniform vec3 base, tint, burnC, foxC, stainC, markC; uniform vec4 ring1, ring2; uniform sampler2D PAT, HM;
+uniform vec3 base, tint, burnC, foxC, stainC, markC, tone; uniform vec4 ring1, ring2; uniform sampler2D PAT, HM;
 ${NOISE}
 float lod(float f){ return smoothstep(f*.9,f*2.5,K); }
 /* 短い繊維。th が小さいほど多い */
@@ -149,5 +149,6 @@ void main(){
   { float rg=ringf(u,ring1,seed)+ringf(u,ring2,seed+9.); if(rg>0.){ vec3 sk=-log(clamp(lin(stainC)*1.5+.06,.02,.98)); sk*=1.15/max(max(sk.r,sk.g),sk.b); c*=exp(-rg*sk); } }
   // ---- 線で描く地模様（罫・星・葉の筋・ひび など）を、色と高さに ----
   if(patOn>.5){ vec4 pt=tx(PAT,uv), hm=tx(HM,uv); if(pt.a>.002) c=lin(mix(srgb(c), pt.rgb/pt.a, pt.a)); hgt+=(hm.r-.50196)*2.*7.; alpha*=1.-hm.g; c*=1.-.5*smoothstep(0.,.5,hm.g); spec*=1.-hm.b; }
+  c*=tone;
   o0 = vec4(hgt, clamp(absb,0.,1.), clamp(pit+cav*.5,0.,1.), alpha); o1 = vec4(sqrt(clamp(c,0.,1.)), clamp(spec,0.,2.)*.5);
 }`;

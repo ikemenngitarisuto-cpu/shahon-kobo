@@ -523,6 +523,9 @@ const Objs = (() => {
     if(tpl.some(x => World.hasVars(x))) q.tpl = tpl;
     return q;
   }
+  /* 装丁の判どうしが重なっていた 2 組を離す：諜報部の「検閲済」と日付、王の布告の「王令」と「公布」。
+     徴税令書の消印と収入印紙は、わざと重ねるものなので動かさない */
+  const APART = { censor: [[0, -20], [0, 3]], decree: [[0, 0], [-26, 0]] };
   function stampPages(kind){ return STAMP_ALL.has(kind) ? "all" : STAMP_LAST.has(kind) ? "last" : "first"; }
   /* 紙の設定（R）に書かれた判・封蝋・添え物を、置きものの記録にする。
      legacy：v3.2 の原稿から移すとき（すべての丁・本文の後ろに置き、見た目を変えない） */
@@ -532,7 +535,7 @@ const Objs = (() => {
     R = R || {};
     const W = X.w, H = X.h, seed = X.seed >>> 0;
     const geo = Book.recipeNeedsGeo(R) ? Book.geoFor(X) : null;
-    let si = 0;
+    let si = 0; const nth = {};
     if(R.stamps){
       for(const s of Paper.probeStamps(R, W, H, seed, 0, geo)){
         if(!s.spec) continue;
@@ -543,7 +546,8 @@ const Objs = (() => {
           params: { spec: withTpl(s.spec), cw: s.w, ch: s.h, alpha: s.alpha, kasure: 1 },
           seed: hashStr("stamp:" + seed + ":" + (si++))
         };
-        place(o, s.x, s.y, W, H);
+        const j = nth[s.kind] = (nth[s.kind] == null ? -1 : nth[s.kind]) + 1, off = (!legacy && APART[s.kind] && APART[s.kind][j]) || [0, 0];
+        place(o, s.x + off[0], s.y + off[1], W, H);
         out.push(o);
       }
     }

@@ -28,6 +28,8 @@ const Book = (() => {
     const t = n - 1 <= from ? 1 : (i - from) / ((n - 1) - from);
     return (P.max == null ? .85 : P.max) * (.08 + .92 * Math.pow(clamp(t, 0, 1), 1.25));
   }
+  /* 傍点の絵。圏点の CSS は行の間を押し広げるので、字の背中に小さな絵を並べて打つ */
+  const boutenURL = c => `url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 10" preserveAspectRatio="xMidYMid meet"><path d="M8.2 1.6C10.6 3.4 12.4 5.6 12.6 7.4 11.6 8.6 9.6 7.6 8.8 5.6 8.3 4.3 8 2.6 8.2 1.6z" fill="${c}"/></svg>`)}")`;
   function varsFor(X){
     const vert = X.dir === "v";
     const paperC = (X.paper && X.paper.base) || "#e7dab9";
@@ -49,6 +51,7 @@ const Book = (() => {
       "--ink-halo": X.halo || (darkPaper ? "rgba(0,0,0,.45)" : `rgba(${Math.round(inkRGB[0] * .8 + 40)},${Math.round(inkRGB[1] * .7 + 30)},${Math.round(inkRGB[2] * .6 + 20)},.28)`),
       "--rubric": X.rubric, "--rubric-soft": rgba(X.rubric, .45), "--accent": X.accent, "--frame": X.frameC,
       "--frame-soft": rgba(X.frameC, darkPaper ? .22 : .16), "--paper-c": paperC, "--caret": X.rubric,
+      "--bt": boutenURL(ink), "--bt-r": boutenURL(X.rubric), "--bt-g": boutenURL(X.hdfx === "gold" || X.inkfx === "gold" ? mix(X.accent, "#f3d98a", .3) : X.accent),
       "--h2mark": quoteCSS(X.h2mark ? X.h2mark.replace(/\s+$/, "") + " " : ""),
       "--bullet": quoteCSS((X.bullet || "◆") + " "),
       "--gold-c": X.hdfx === "gold" || X.inkfx === "gold" ? mix(X.accent, "#f3d98a", .3) : X.accent,
@@ -121,6 +124,7 @@ const Book = (() => {
     if(vert) c.push("vert");
     if(!vert && X.cols > 1) c.push("cols2");
     if(X.indent === false) c.push("noind");
+    if(X.k5) c.push("k5");                 // 5 の組み方：頭文字は 3 行分の箱、最後の行を 1 字だけにしない（新しい原稿から）
     const edge = paperFor(X).edge || "clean";
     c.push(edge === "clean" ? "edge-clean" : "edge-shaped");
     if(isDark((X.paper && X.paper.base) || "#e7dab9")) c.push("dark");
@@ -225,6 +229,7 @@ const Book = (() => {
     const a = [];
     if(Prefs.get("guides", false)) a.push("guides");
     if(!Prefs.get("marks", true)) a.push("nomarks");
+    if(B.inked) a.push("inked"); if(B.nativeOn) a.push("native");      // 新しい描き方の絵を下に敷いているとき
     return a.join(" ");
   }
 
@@ -655,7 +660,7 @@ const Book = (() => {
   }
 
   Object.assign(B, {
-    init, varsFor, classesFor, applyVars, ornamentVars, applyOrnaments, applyStyle, applyTextures, geometry, posOf, measure, syncSheets,
+    init, varsFor, classesFor, boutenURL, applyVars, ornamentVars, applyOrnaments, applyStyle, applyTextures, geometry, posOf, measure, syncSheets,
     layoutNow, requestLayout, quick, fitZoom, setZoom, anchorScroll, currentPage, updateCurrent, scrollToPage, revealCaret,
     toBook, toClient, caretFromPoint, placeCaretNear, pageDigest, isBlankP, isBrk, caretBlock, variantOf, sideOf,
     geoFor, recipeNeedsGeo, paperFor, progAlpha, liveK, docTitle, viewClasses, flowRect, inFree, insetsFor, frameMin

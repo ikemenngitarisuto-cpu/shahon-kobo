@@ -5,7 +5,7 @@ import { S } from "../parts/themes.js";
 import { Book } from "../layout/book.js";
 import { Fonts } from "../app/fonts.js";
 import { Kami, type View } from "./kami.js";
-import { Pages, type PageOpt } from "./page.js";
+import { Pages, type Built, type PageOpt } from "./page.js";
 import { moving } from "./things.js";
 
 const B = Book as any, bus = Bus as any;
@@ -23,7 +23,7 @@ class LiveImpl {
   count = 0; private firstDone: (() => void) | null = null; readonly first = new Promise<void>(r => { this.firstDone = r; });
 
   init(){
-    try{ this.kami = new Kami(); this.pages = new Pages(); }catch(e){ this.fail(e); return; }
+    try{ if((window as any).__noKami) throw new Error("試験のために止めてあります"); this.kami = new Kami(); this.pages = new Pages(); }catch(e){ this.fail(e); return; }
     this.kami.X.canvas.addEventListener("webglcontextlost", e => { e.preventDefault(); this.lost(); });
     this.set("waiting"); this.pages.mirror.onDirty = () => this.request();
     for(const ev of ["layout", "pages", "style", "objs", "scroll", "page", "restored", "loaded", "world", "zoom", "heads"]) bus.on(ev, () => { if(ev === "zoom") this.hold = performance.now() + 140; this.request(); });
@@ -36,7 +36,7 @@ class LiveImpl {
     (document as any).fonts?.addEventListener?.("loadingdone", () => this.redraw());
     this.request();
   }
-  private set(s: State){ this.state = s; const on = s === "on"; (B.el as HTMLElement).classList.toggle("inked", on); document.body.classList.toggle("v5wait", s === "waiting"); B.v5 = s === "on" || s === "waiting"; this.onState(s); bus.emit("screen", s); }
+  private set(s: State){ this.state = s; const on = s === "on"; B.inked = on; if(!on) B.nativeOn = false; (B.el as HTMLElement).classList.toggle("inked", on); document.body.classList.toggle("v5wait", s === "waiting"); B.v5 = s === "on" || s === "waiting"; this.onState(s); bus.emit("screen", s); }
   private fail(e: unknown){ this.why = String((e as Error)?.message || e); console.warn("v5 の描き方を使えません：", e); this.kami = null; for(const p of this.pics.values()) p.cv.remove(); this.pics.clear(); (B.el as HTMLElement).classList.remove("native"); this.set("failed"); B.applyTextures(); this.firstDone?.(); }
   /* GPU の記憶が消えた（省電力やドライバーの入れ直し）。もう一度作り直して描く */
   private lost(){ const n = (this.lostN = this.lostN + 1); if(n > 3){ this.fail(new Error("GPU の計算が何度も止まりました")); return; } setTimeout(() => { try{ this.kami = new Kami(); this.kami.X.canvas.addEventListener("webglcontextlost", e => { e.preventDefault(); this.lost(); }); for(const p of this.pics.values()) p.sig = p.bareSig = ""; this.request(); }catch(e){ this.fail(e); } }, 300 * n); }
@@ -57,11 +57,11 @@ class LiveImpl {
   }
   private put(p: Pic, src: HTMLCanvasElement, K: number){ const w = src.width, h = src.height; if(p.cv.width !== w || p.cv.height !== h){ p.cv.width = w; p.cv.height = h; } p.cv.style.width = w / K + "px"; p.cv.style.height = h / K + "px"; p.g.globalCompositeOperation = "copy"; p.g.drawImage(src, 0, 0); p.K = K; }
 
-  private async tick(){
-    if(this.busy){ this.again = true; return; }
+  private async tick(){ if(this.busy){ this.again = true; return; } this.busy = true; try{ await alone(() => this.step()); } finally { this.busy = false; if(this.again) this.request(); } }
+  private async step(){
     if(!this.kami || !B.ready || document.visibilityState !== "visible") return;
     const wait = this.hold - performance.now(); if(wait > 0){ setTimeout(() => this.request(), wait + 5); return; }
-    this.busy = true; this.again = false;
+    this.again = false;
     try{
       const K = this.scale(), vis = this.visible(), n = B.n as number, todo: { i: number; p: Pic; b: ReturnType<Pages["build"]> }[] = [], keep = new Set(vis); for(const i of vis){ keep.add(i - 1); keep.add(i + 1); }
       const near = [...vis]; if(!this.slow && this.state === "on"){ const mx = Math.max(...vis), mn = Math.min(...vis); if(mx + 1 < n) near.push(mx + 1); if(mn > 0) near.push(mn - 1); }
@@ -86,11 +86,10 @@ class LiveImpl {
         if(this.state === "waiting"){ this.set("on"); this.firstDone?.(); }
         this.again = true;
       } else {
-        if(this.native && !this.dryT && !m_composing()){ this.native = false; (B.el as HTMLElement).classList.remove("native"); }
+        if(this.native && !this.dryT && !m_composing()){ this.native = B.nativeOn = false; (B.el as HTMLElement).classList.remove("native"); }
         if(this.slow && !this.native) await this.bareOne(vis, K, n);
       }
     }catch(e){ if(this.kami && this.kami.X.lost) return; const msg = String((e as Error)?.message || e); if(/合図/.test(msg)) this.again = true; else { console.error(e); if(this.state === "waiting") this.fail(e); } }
-    finally { this.busy = false; if(this.again) this.request(); }
   }
   private opt(): PageOpt { return {}; }
   private time(ms: number){ this.times.push(ms); if(this.times.length >= 4){ const a = this.times.slice(1).sort((x, y) => x - y); this.slow = a[a.length >> 1]! > 55; } }
@@ -101,7 +100,7 @@ class LiveImpl {
   private wet(b: Element){ if(this.state !== "on") return; clearTimeout(this.dryT); this.dryT = 0; if(this.slow){ this.toNative(); return; } if(this.pages.mirror.wet.has(b)) return; this.pages.mirror.wet.add(b); b.classList.add("wet"); this.request(); }
   private dry(ms: number){ clearTimeout(this.dryT); const go = () => { this.dryT = 0; for(const b of this.pages.mirror.wet) this.drying.add(b); this.pages.mirror.wet.clear(); this.request(); }; if(ms) this.dryT = window.setTimeout(go, ms); else go(); }
   /* 遅い機械：字の無い絵に替えて、ブラウザの字をそのまま見せる */
-  private toNative(){ if(this.native || this.state !== "on") return; let ok = true; for(const i of this.visible()){ const p = this.pics.get(i); if(!p || !p.bare) ok = false; } if(!ok) return; this.native = true; (B.el as HTMLElement).classList.add("native"); for(const i of this.visible()){ const p = this.pics.get(i)!; this.put(p, p.bare!, p.K); p.showing = "bare"; } }
+  private toNative(){ if(this.native || this.state !== "on") return; let ok = true; for(const i of this.visible()){ const p = this.pics.get(i); if(!p || !p.bare) ok = false; } if(!ok) return; this.native = B.nativeOn = true; (B.el as HTMLElement).classList.add("native"); for(const i of this.visible()){ const p = this.pics.get(i)!; this.put(p, p.bare!, p.K); p.showing = "bare"; } }
   private async bareOne(vis: number[], K: number, n: number){
     for(const i of vis){ const p = this.pics.get(i); if(!p || p.showing !== "ink") continue; const b = this.pages.build(i, n, { ...this.opt(), bare: true }); if(p.bareSig === b.sig + K) continue; const m = this.pages.mirror, fl = m.flow; fl.style.visibility = "hidden";
       try{ const st = m.hic ? null : await m.still(i, K, 0, async () => ""); const bb = st ? this.pages.build(i, n, { ...this.opt(), bare: true, still: st }) : b; await m.inPaint(() => { this.kami!.draw(bb.job, { K, to: [0, 0], sz: [S.w, S.h] }, "p" + i); const c = p.bare || (p.bare = document.createElement("canvas")); c.width = this.kami!.canvas.width; c.height = this.kami!.canvas.height; c.getContext("2d")!.drawImage(this.kami!.canvas, 0, 0); p.bareSig = b.sig + K; }); } finally { fl.style.removeProperty("visibility"); }
@@ -112,6 +111,9 @@ class LiveImpl {
   private move(f: HTMLElement){ if(this.state !== "on") return; if(this.slow){ if(!this.lifted.has(f)){ this.lifted.add(f); f.classList.add("lifted"); } return; } const id = f.dataset["oid"]; if(!id){ this.request(); return; } const w = (+(f.dataset["fw"] || 10)) / 100 * S.w, asp = (+f.offsetHeight || 1) / (+f.offsetWidth || 1); moving.set(id, { size: w, cx: (+(f.dataset["fx"] || 0)) / 100 * S.w + w / 2, cy: (+(f.dataset["fy"] || 0)) / 100 * S.h + w * asp / 2, rot: (+(f.dataset["frot"] || 0)) - (+(f.dataset["rv"] || 0)) }); this.request(); }
 }
 const m_composing = () => !!B.composing;
+/* 写しは 1 つしか無いので、画面の描き直しと書き出しが同時に触らないように、1 つずつ順に動かす */
+let gate: Promise<unknown> = Promise.resolve();
+function alone<T>(fn: () => Promise<T>): Promise<T> { const r = gate.then(fn, fn); gate = r.catch(() => {}); return r; }
 export const Live = new LiveImpl();
 
 /* ---------- 1 丁を好きな大きさで（書き出し・見本・一覧） ---------- */
@@ -126,20 +128,25 @@ export function paintPage(i: number, K: number, opt: PageOpt = {}, step?: (done:
   const go = line.then(() => paintOne(i, K, opt, step)); line = go.catch(() => {}); return go;
 }
 async function paintOne(i: number, K: number, opt: PageOpt, step?: (done: number, all: number) => void): Promise<HTMLCanvasElement> {
-  B.layoutNow(); const P = Live.pages, m = P.mirror, n = B.n as number, W = Math.round(S.w * K), H = Math.round(S.h * K), out = document.createElement("canvas"); out.width = W; out.height = H; const g = out.getContext("2d")!; if(!g) throw new Error("画布を作れません");
-  const kami = offKami(), hide = opt.layer === "paper"; m.begin(); let b = P.build(i, n, opt); while(b.waiting.length){ await Promise.allSettled(b.waiting); b = P.build(i, n, opt); }
-  await kami.ready(b.job); m.book.classList.toggle("kamidake", hide);
-  try{
-    const still = m.hic ? null : await m.still(i, K, b.upto, x => (Fonts as any).embedCSS(x));
-    const one = W <= TILE && H <= TILE, inner = one ? Math.max(W, H) : TILE - 2 * Math.ceil(PAD * K), xs = Math.ceil(W / inner), ys = Math.ceil(H / inner), all = xs * ys, pad = one ? 0 : Math.ceil(PAD * K); let done = 0;
-    for(let y = 0; y < ys; y++) for(let x = 0; x < xs; x++){
-      const px = x * inner, py = y * inner, w = Math.min(inner, W - px), h = Math.min(inner, H - py);
-      const v: View = one ? { K, to: [0, 0], sz: [S.w, S.h] } : { K, to: [(px - pad) / K, (py - pad) / K], sz: [TILE / K, TILE / K] };
-      await m.inPaint(() => { m.book.classList.toggle("kamidake", hide); m.begin(); const c = P.build(i, n, { ...opt, still }); kami.draw(c.job, v, "x"); g.drawImage(kami.canvas, pad, pad, w, h, px, py, w, h); }, 20000);
-      step?.(++done, all);
-    }
-  } finally { m.book.classList.remove("kamidake"); Live.request(); }
-  return out;
+  B.layoutNow(); const P = Live.pages, m = P.mirror, W = Math.round(S.w * K), H = Math.round(S.h * K), out = document.createElement("canvas"); out.width = W; out.height = H; const g = out.getContext("2d")!; if(!g) throw new Error("画布を作れません");
+  const kami = offKami(), hide = opt.layer === "paper", one = W <= TILE && H <= TILE, pad = one ? 0 : Math.ceil(PAD * K), inner = one ? Math.max(W, H) : TILE - 2 * pad, xs = Math.ceil(W / inner), ys = Math.ceil(H / inner), all = xs * ys; let done = 0;
+  const build = (still?: HTMLImageElement | null) => { m.begin(); m.book.classList.toggle("kamidake", hide); return P.build(i, B.n, still ? { ...opt, still } : opt); };
+  const wait = build().waiting; if(wait.length) await Promise.allSettled(wait); await kami.ready(build().job);
+  let still: HTMLImageElement | null = null; const asStill = async () => { build(); still = await m.still(i, K, P.blocksOn(i).upto, x => (Fonts as any).embedCSS(x)); };
+  for(let y = 0; y < ys; y++) for(let x = 0; x < xs; x++){
+    const px = x * inner, py = y * inner, w = Math.min(inner, W - px), h = Math.min(inner, H - py), v: View = one ? { K, to: [0, 0], sz: [S.w, S.h] } : { K, to: [(px - pad) / K, (py - pad) / K], sz: [TILE / K, TILE / K] };
+    const draw = (c: Built) => { kami.draw(c.job, v, "x"); g.drawImage(kami.canvas, pad, pad, w, h, px, py, w, h); };
+    await alone(async () => {
+      try{
+        // 窓が隠れていると写す合図が来ないので、そのときは SVG で写す（絵は同じ）
+        if(!still && (!m.hic || document.visibilityState !== "visible")) await asStill();
+        if(still){ draw(build(still)); return; }
+        const c = build(); try{ await m.inPaint(() => draw(c), 20000); }catch(e){ if(!/合図/.test(String(e))) throw e; await asStill(); draw(build(still)); }
+      } finally { m.book.classList.remove("kamidake"); }
+    });
+    step?.(++done, all);
+  }
+  Live.request(); return out;
 }
 /** 層ごと：紙（枠と頭書きも）・字・置きもの。重ね直すと、1 枚で描いた絵に戻る。
     紙だけ → 字まで → 全部、の 3 枚を描き、前の 1 枚との違いから、その層の色と濃さを逆算する */

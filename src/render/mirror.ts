@@ -57,9 +57,10 @@ export class Mirror {
   /* ---------- 装い ---------- */
   /** 色と字体と枠の線画を、写し取りの約束の色（金だけ特別な色）にして当てる */
   style(gold: Golds): string {
-    const v = B.varsFor(S) as Record<string, string>, cls = (B.classesFor(S, "printing cap") as string) + (S.dc3 ? " dc3" : ""), paper = (S.paper && S.paper.base) || "#e7dab9";
+    const v = B.varsFor(S) as Record<string, string>, cls = B.classesFor(S, "printing cap") as string, paper = (S.paper && S.paper.base) || "#e7dab9";
     const o: Record<string, string> = { ...v, "--gold-c": GOLD, "--gold": `linear-gradient(${GOLD},${GOLD})`, "--ink-halo": "transparent", "--glow": "transparent", "--glow-soft": "transparent" };
     if(gold.ink) o["--ink"] = o["--ink-soft"] = GOLD; if(gold.rubric) o["--rubric"] = o["--rubric-soft"] = GOLD; if(gold.frame) o["--frame"] = GOLD; if(gold.accent) o["--accent"] = GOLD;
+    o["--bt-g"] = B.boutenURL(GOLD); if(gold.ink) o["--bt"] = o["--bt-g"]!; if(gold.rubric) o["--bt-r"] = o["--bt-g"]!;
     const dv = O.divider(S.divider, S.accent) as string, dvv = O.dividerV(S.divider, S.accent) as string, dc = O.hasDropBG(S.dropcap) ? dropcapArt(S.dropcap, S.rubric, S.accent, paper) || (O.dropcapBG(S.dropcap, S.rubric, S.accent, paper) as string) : "";
     const U = (s: string, g: boolean) => s ? `url("${svgURL(mapSVG(s, { paper, gold: g }))}")` : "none";
     o["--div-url"] = U(dv, gold.accent); o["--div-url-v"] = U(dvv, gold.accent); o["--dc-url"] = U(dc, true);
@@ -107,13 +108,15 @@ export class Mirror {
   sync(upto: number){ this.flush(); this.need = Math.max(this.need, upto); this.match(B.flow, this.flow, this.need); this.match(B.freeBack, this.back, 1e9); this.match(B.freeFront, this.front, 1e9); }
 
   /* ---------- 写す ---------- */
+  private queue: (() => void)[] = []; private missed = 0;
   /** 画布の描き直しの合図に合わせて fn を動かす（同じ画面の更新の中で終わる） */
-  inPaint<T>(fn: () => T, wait = 4000): Promise<T> {
+  inPaint<T>(fn: () => T, wait = 6000): Promise<T> {
     if(!this.hic) return Promise.resolve().then(fn);
     return new Promise<T>((res, rej) => {
-      let done = false; const fire = () => { if(done) return; done = true; clearTimeout(t); this.canvas.onpaint = null; try{ res(fn()); }catch(e){ rej(e); } };
-      const t = setTimeout(() => { if(done) return; done = true; this.canvas.onpaint = null; if(document.visibilityState === "visible") this.hic = false; rej(new Error("写す合図が来ません")); }, wait);
-      this.canvas.onpaint = fire; this.canvas.requestPaint!();
+      let done = false; const fire = () => { if(done) return; done = true; clearTimeout(t); this.missed = 0; try{ res(fn()); }catch(e){ rej(e); } };
+      // 合図が続けて来ないブラウザでは、あきらめて SVG で写す（窓が隠れているときは、来ないのがふつう）
+      const t = setTimeout(() => { if(done) return; done = true; if(document.visibilityState === "visible" && ++this.missed >= 2) this.hic = false; rej(new Error("写す合図が来ません")); }, wait);
+      this.queue.push(fire); this.canvas.onpaint = () => { const q = this.queue; this.queue = []; for(const f of q) f(); }; this.canvas.requestPaint!();
     });
   }
   /** i 丁目の字を、紙の座標に合わせた画布へ写す（inPaint の中で呼ぶ） */

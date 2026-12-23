@@ -5,6 +5,7 @@ import type { UVal } from "./gl.js";
 import type { KindName } from "./glsl_paper.js";
 import type { Recipe } from "./pattern.js";
 import { isGold } from "./svgmap.js";
+import { TONES } from "./tones.js";
 
 const rgb = (hex: string): number[] => (hexRgb(hex) as number[]).map(v => v / 255);
 /* 0 から始まり、だんだん頭打ちになる強さ */
@@ -35,6 +36,8 @@ export interface Look { seed: number; kind: KindName; amb: number; U: Record<str
 const EDGE: Record<string, { n: number; deckle: number; inset: number }> = { clean: { n: 0, deckle: 0, inset: 0 }, deckle: { n: 1, deckle: .62, inset: 5.2 }, rounded: { n: 2, deckle: .10, inset: 5 }, torn: { n: 3, deckle: .95, inset: 8 }, burnt: { n: 4, deckle: 1.15, inset: 10 } };
 const AMB: Record<KindName, number> = { parch: .45, wove: .50, leather: .40, clay: .34, stone: .36, washi: .48, papyrus: .42, silk: .50, bark: .42, palm: .44, scales: .38, metal: .42, wax: .40 };
 
+/* 装丁の紙の色が 4.2 と離れないように、測っておいた差で寄せる（地の色を変えたときは寄せない） */
+function toneOf(theme: string | undefined, base: string, R: Recipe): number[] { const t = theme ? TONES[theme] : undefined; return t && t[0] === base && !R["zai"] ? [t[1], t[2], t[3]] : [1, 1, 1]; }
 /** 紙の値。page は丁の番号（丁ごとに、少しずつ違う 1 枚にする）、ts は質感の強さ */
 export function paperLook(R: Recipe, X: { w: number; h: number; seed: number; theme?: string }, page: number, ts: number): Look {
   const kind = kindOf(R), W = X.w, H = X.h, base: string = R["base"] || "#e7dab9", tint: string = R["tint"] || mix(base, "#7a5a2a", .35);
@@ -47,7 +50,7 @@ export function paperLook(R: Recipe, X: { w: number; h: number; seed: number; th
   const rnd = rng(hashStr("ring" + X.seed + ":" + page + (X.theme || ""))), rings: number[][] = [[0, 0, 0, 0], [0, 0, 0, 0]], st = +R["stains"] || 0;
   if(st >= .14){ const n = st >= .29 ? 2 : 1; for(let i = 0; i < n; i++){ if(page > 0 && rnd() < .45) continue; const lr = rnd() < .5, r = 44 + rnd() * 26; rings[i] = [(lr ? .10 + rnd() * .26 : .64 + rnd() * .28) * W, (rnd() < .35 ? .03 + rnd() * .15 : .66 + rnd() * .32) * H, r, Math.min(1, .45 + st * 1.2) * (i ? .8 : 1) * g]; } }
   const U: Record<string, UVal> = {
-    seed, edge: e.n, deckle: e.deckle, inset: e.inset, base: rgb(base), tint: rgb(tint), burnC: rgb(burnT), foxC: rgb(R["foxC"] || "#7a5a3a"), stainC: rgb(R["stainC"] || mix(tint, "#3a2410", .5)), markC: rgb(R["barkC"] || "#2a241f"),
+    seed, tone: toneOf(X.theme, base, R), edge: e.n, deckle: e.deckle, inset: e.inset, base: rgb(base), tint: rgb(tint), burnC: rgb(burnT), foxC: rgb(R["foxC"] || "#7a5a3a"), stainC: rgb(R["stainC"] || mix(tint, "#3a2410", .5)), markC: rgb(R["barkC"] || "#2a241f"),
     mottle: cap(sat(+R["mottle"] || .12, 3.8, 1.1) * (kind === "wove" ? (dark ? 1.15 : .72) : 1)), burn: cap(sat(+R["burn"] || 0, 4.2, 1.15) * soft * (dark ? .55 : 1)), foxA: cap(sat(+R["fox"] || 0, 5.7, 1) * soft), scorch: Math.min(1, (+R["scorch"] || 0) * 1.1 * g) || (e.n === 4 ? .8 : 0),
     grain: (.62 + Math.min(1, (+R["grain"] || .2) * 1.7) * .75) * (kind === "wove" ? .9 : 1), fiber: Math.min(1, (+R["fibers"] || 0) * 2.2), laid: Math.min(1, (+R["laid"] || 0) * 2.1) * g, rough, vein: Math.min(1, (+R["veins"] || 0) * 3), kozo: Math.min(1, +R["kozo"] || 0),
     amt: Math.min(1.1, +(R["papyrus"] || R["silk"] || R["bark"] || R["palm"] || .8)), polish: L5.polish != null ? L5.polish : 0, size: +R["scaleSize"] || 30, inner: R["scaleInner"] == null ? .32 : +R["scaleInner"], rivet: R["rivets"] ? 1 : 0,
