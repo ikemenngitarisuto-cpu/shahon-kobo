@@ -120,16 +120,49 @@ let off: Kami | null = null;
 function offKami(): Kami { if(!off || off.X.lost){ off = new Kami(); off.maxSlots = 1; } return off; }
 export function freeOff(){ if(off) off.release(); }
 const TILE = 2048, PAD = 26;
+let line: Promise<unknown> = Promise.resolve();
 /** i 丁目を K 倍で描いた画布を返す。大きいときはタイルに分け、のりしろを付けて描いて真ん中だけを並べる */
-export async function paintPage(i: number, K: number, opt: PageOpt = {}, step?: (done: number, all: number) => void): Promise<HTMLCanvasElement> {
-  B.layoutNow(); const P = Live.pages, m = P.mirror; m.begin(); const n = B.n as number, W = Math.round(S.w * K), H = Math.round(S.h * K), out = document.createElement("canvas"); out.width = W; out.height = H; const g = out.getContext("2d")!; if(!g) throw new Error("画布を作れません");
-  const kami = offKami(); let b = P.build(i, n, opt); while(b.waiting.length){ await Promise.allSettled(b.waiting); b = P.build(i, n, opt); }
-  await kami.ready(b.job); const still = m.hic ? null : await m.still(i, K, b.upto, x => (Fonts as any).embedCSS(x));
-  const one = W <= TILE && H <= TILE, inner = one ? Math.max(W, H) : TILE - 2 * Math.ceil(PAD * K), xs = Math.ceil(W / inner), ys = Math.ceil(H / inner), all = xs * ys; let done = 0;
-  for(let y = 0; y < ys; y++) for(let x = 0; x < xs; x++){
-    const px = x * inner, py = y * inner, w = Math.min(inner, W - px), h = Math.min(inner, H - py), pad = one ? 0 : Math.ceil(PAD * K);
-    await m.inPaint(() => { const c = P.build(i, n, { ...opt, still }); const v: View = { K, to: [(px - pad) / K, (py - pad) / K], sz: [(w + 2 * pad) / K, (h + 2 * pad) / K] }; kami.draw(c.job, v, "x"); g.drawImage(kami.canvas, pad, pad, w, h, px, py, w, h); }, 20000);
-    step?.(++done, all);
-  }
+export function paintPage(i: number, K: number, opt: PageOpt = {}, step?: (done: number, all: number) => void): Promise<HTMLCanvasElement> {
+  const go = line.then(() => paintOne(i, K, opt, step)); line = go.catch(() => {}); return go;
+}
+async function paintOne(i: number, K: number, opt: PageOpt, step?: (done: number, all: number) => void): Promise<HTMLCanvasElement> {
+  B.layoutNow(); const P = Live.pages, m = P.mirror, n = B.n as number, W = Math.round(S.w * K), H = Math.round(S.h * K), out = document.createElement("canvas"); out.width = W; out.height = H; const g = out.getContext("2d")!; if(!g) throw new Error("画布を作れません");
+  const kami = offKami(), hide = opt.layer === "paper"; m.begin(); let b = P.build(i, n, opt); while(b.waiting.length){ await Promise.allSettled(b.waiting); b = P.build(i, n, opt); }
+  await kami.ready(b.job); m.book.classList.toggle("kamidake", hide);
+  try{
+    const still = m.hic ? null : await m.still(i, K, b.upto, x => (Fonts as any).embedCSS(x));
+    const one = W <= TILE && H <= TILE, inner = one ? Math.max(W, H) : TILE - 2 * Math.ceil(PAD * K), xs = Math.ceil(W / inner), ys = Math.ceil(H / inner), all = xs * ys, pad = one ? 0 : Math.ceil(PAD * K); let done = 0;
+    for(let y = 0; y < ys; y++) for(let x = 0; x < xs; x++){
+      const px = x * inner, py = y * inner, w = Math.min(inner, W - px), h = Math.min(inner, H - py);
+      const v: View = one ? { K, to: [0, 0], sz: [S.w, S.h] } : { K, to: [(px - pad) / K, (py - pad) / K], sz: [TILE / K, TILE / K] };
+      await m.inPaint(() => { m.book.classList.toggle("kamidake", hide); m.begin(); const c = P.build(i, n, { ...opt, still }); kami.draw(c.job, v, "x"); g.drawImage(kami.canvas, pad, pad, w, h, px, py, w, h); }, 20000);
+      step?.(++done, all);
+    }
+  } finally { m.book.classList.remove("kamidake"); Live.request(); }
   return out;
+}
+/** 層ごと：紙（枠と頭書きも）・字・置きもの。重ね直すと、1 枚で描いた絵に戻る。
+    紙だけ → 字まで → 全部、の 3 枚を描き、前の 1 枚との違いから、その層の色と濃さを逆算する */
+export async function paintLayers(i: number, K: number): Promise<{ layer: "paper" | "text" | "objs"; canvas: HTMLCanvasElement }[]> {
+  const a = await paintPage(i, K, { layer: "paper" }), b = await paintPage(i, K, { layer: "text" }), c = await paintPage(i, K);
+  const text = peel(a, b), objs = peel(over(a, text), c);
+  return [{ layer: "paper", canvas: a }, { layer: "text", canvas: text }, { layer: "objs", canvas: objs }];
+}
+const px = (c: HTMLCanvasElement) => c.getContext("2d")!.getImageData(0, 0, c.width, c.height);
+const sheetOf = (d: ImageData) => { const c = document.createElement("canvas"); c.width = d.width; c.height = d.height; c.getContext("2d")!.putImageData(d, 0, 0); return c; };
+function over(a: HTMLCanvasElement, t: HTMLCanvasElement){ const c = document.createElement("canvas"); c.width = a.width; c.height = a.height; const g = c.getContext("2d")!; g.drawImage(a, 0, 0); g.drawImage(t, 0, 0); return c; }
+/* under の上に重ねると full になる、いちばん薄い 1 枚 */
+function peel(under: HTMLCanvasElement, full: HTMLCanvasElement): HTMLCanvasElement {
+  const u = px(under), f = px(full), o = new ImageData(u.width, u.height), a = u.data, b = f.data, q = o.data;
+  for(let i = 0; i < b.length; i += 4){
+    const ua = a[i + 3]!, fa = b[i + 3]!; let A = 0, mx = Math.abs(fa - ua);
+    for(let k = 0; k < 3; k++){ const x = b[i + k]! - a[i + k]!; mx = Math.max(mx, Math.abs(x)); A = Math.max(A, x > 0 ? x / Math.max(1, 255 - a[i + k]!) : x < 0 ? -x / Math.max(1, a[i + k]!) : 0); }
+    if(mx < 1 || !fa) continue;
+    if(ua < 250) A = Math.max(A, ua >= 255 ? 0 : Math.max(0, (fa - ua) / Math.max(1, 255 - ua))); A = Math.min(1, Math.ceil(A * 255 + .001) / 255);
+    // 紙の外（透明な所）へはみ出した分は、できあがりの色をそのまま持つ
+    if(ua < 8){ q[i] = b[i]!; q[i + 1] = b[i + 1]!; q[i + 2] = b[i + 2]!; q[i + 3] = fa; continue; }
+    for(let k = 0; k < 3; k++) q[i + k] = Math.round(Math.min(255, Math.max(0, a[i + k]! + (b[i + k]! - a[i + k]!) / A)));
+    q[i + 3] = Math.round(A * 255);
+  }
+  return sheetOf(o);
 }

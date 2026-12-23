@@ -1,6 +1,7 @@
 /* =========================================================
    画像に書き出す
-   紙面を SVG の foreignObject に写し、画布に描いて PNG などにする
+   画面の紙と同じ計算（render/live.ts の paintPage）で描いて、PNG などにする。
+   WebGL2 が使えない PC では、4.2 と同じく紙面を SVG の foreignObject に写して描く
 ========================================================= */
 import { $, Prefs, download } from "../base/dom.js";
 import { late } from "../base/late.js";
@@ -11,6 +12,7 @@ import { Book } from "../layout/book.js";
 import { Heads } from "../parts/heads.js";
 import { Paper } from "../parts/paper.js";
 import { S } from "../parts/themes.js";
+import { Live, paintLayers, paintPage } from "./live.ts";
 
 const Export = (() => {
   const X = {};
@@ -146,7 +148,16 @@ const Export = (() => {
   /* 一丁を画布へ */
   async function renderPage(i, opt){
     opt = opt || {};
-    const k = clamp(opt.scale || 2, .5, 8);
+    const k = clamp(opt.scale || 2, .1, 8);
+    if(Live.state === "on" || Live.state === "waiting"){
+      await Live.first;
+      if(Live.state === "on" && !opt.layer){
+        const pic = await paintPage(i, k, opt.ts == null ? {} : { ts: opt.ts });
+        if(!opt.bg || opt.bg === "none") return pic;
+        const c = document.createElement("canvas"); c.width = pic.width; c.height = pic.height;
+        const g = c.getContext("2d"); paintBG(g, c.width, c.height, opt.bg); g.drawImage(pic, 0, 0); return c;
+      }
+    }
     const svg = await svgForPage(i, k, opt.layer);
     const img = await loadSVG(svg);
     const W = Math.round(S.w * k), H = Math.round(S.h * k);
@@ -203,6 +214,7 @@ const Export = (() => {
   /* 層ごと：紙だけ・字だけ（透過）・置きものだけ（透過） */
   async function layers(i, opt){
     const k = clamp(opt.scale || 2, .5, 8), out = [];
+    if(Live.state === "on"){ const r = []; const ok = await eachPage([0], { label: "層ごとに描いています" }, async () => { r.push(...await paintLayers(i, k)); }); return ok ? r : null; }
     const ok = await eachPage(["paper", "text", "objs"], { label: "層ごとに描いています" }, async layer => { out.push({ layer, canvas: await renderPage(i, { scale: k, layer, bg: opt.bg }) }); });
     return ok ? out : null;
   }

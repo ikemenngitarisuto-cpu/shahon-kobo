@@ -113,6 +113,7 @@
 .book.printing .flow span.wv{border-bottom:0;}
 
 /* 層ごとの書き出し（紙だけ／字だけ／置きものだけ）。紙＝紙・枠・頭書き・経年、字＝本文・挿絵・柱・ノンブル、置きもの＝判・封蝋・添え物・書き込み */
+.book.cap.kamidake .flow, .book.cap.kamidake .pg-free, .book.cap.kamidake .pg-folio, .book.cap.kamidake .pg-head{visibility:hidden !important;}
 .book.ex-paper .flow, .book.ex-paper .pg-free, .book.ex-paper .pg-folio, .book.ex-paper .pg-head{visibility:hidden !important;}
 .book.ex-text .pg-paper, .book.ex-text .pg-frame, .book.ex-text .pg-hd, .book.ex-text .pg-ft, .book.ex-text .pg-obj, .book.ex-text .pg-over{visibility:hidden !important;}
 .book.ex-objs .flow, .book.ex-objs .pg-free:not(.pg-obj), .book.ex-objs .pg-paper, .book.ex-objs .pg-frame, .book.ex-objs .pg-hd, .book.ex-objs .pg-ft, .book.ex-objs .pg-folio, .book.ex-objs .pg-head, .book.ex-objs .pg-over{visibility:hidden !important;}
