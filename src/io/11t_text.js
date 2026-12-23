@@ -90,8 +90,7 @@ const TextIO = (() => {
       IO.setDirty && IO.setDirty(true);
       UI.toast("テキストを流し込みました" + (opt.name ? "：" + opt.name : "") + "（章題・節題・ルビなどの記号を読み取りました）");
     };
-    if(IO.dirty) UI.confirm("いまの原稿を閉じて、テキストを新しい原稿に流し込みます。保存していない変更は自動保存に残っています。", go, "流し込む");
-    else go();
+    IO.replaceWith("いまの原稿を閉じて、テキストを新しい原稿に流し込みます。", go, "流し込む");
   }
   function exportFile(){
     const name = (IO.name || Book.docTitle() || "灰の書") + ".txt";

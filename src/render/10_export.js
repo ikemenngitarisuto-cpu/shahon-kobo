@@ -106,7 +106,7 @@ const Export = (() => {
     let xml = new XMLSerializer().serializeToString(book);
     // 念のため：画面用の blob: の参照が紛れていたら外す（書き出しでは読めない）
     if(xml.includes("blob:")) xml = xml.replace(/url\(&quot;blob:[^)]*\)/g, "none").replace(/url\("blob:[^)]*\)/g, "none");
-    const css = $("#pagecss").textContent;
+    const css = $("#pagecss").textContent + (onlyLayer === "paper" ? "" : await Fonts.embedCSS(xml));
     return `<svg xmlns="http://www.w3.org/2000/svg" width="${W * k}" height="${H * k}" viewBox="0 0 ${W} ${H}">`
       + `<foreignObject x="0" y="0" width="${W}" height="${H}">`
       + `<div xmlns="http://www.w3.org/1999/xhtml" lang="ja" xml:lang="ja" style="width:${W}px;height:${H}px;overflow:hidden;position:relative;margin:0;padding:0">`
@@ -275,8 +275,12 @@ const Export = (() => {
       if(r.width / z > tw + 2) out.push("表か挿絵が版面からはみ出しています（" + (el.tagName === "TABLE" ? "表" : "挿絵") + "）");
     }
     void fr;
-    const fonts = [S.jp, S.lt, S.fh].filter(Boolean).map(f => String(f).split(",")[0].replace(/["']/g, "").trim());
-    for(const f of new Set(fonts)) if(f && !/serif|sans|cursive|monospace/.test(f) && !document.fonts.check("16px \"" + f + "\"")) out.push("字体「" + f + "」が入っていません（代わりの字で書き出されます）");
+    for(const stack of new Set([S.jp, S.lt, S.fh].filter(Boolean).map(String))){
+      const fam = stack.split(",")[0].replace(/["']/g, "").trim();
+      if(!fam || /^(serif|sans-serif|cursive|monospace|fantasy)$/.test(fam)) continue;
+      const st = Fonts.status({ fam, stack });      // document.fonts.check は、入っていない字体でも「ある」と答えるので使わない
+      if(!st.ok) out.push("字体「" + fam + "」が入っていません（代わりに「" + st.used + "」で書き出されます）");
+    }
     for(const which of ["head", "foot"]){
       const st = S[which]; if(!st || !st.id) continue;
       const def = (which === "foot" ? Heads.FOOT : Heads.HEAD)[st.id]; if(!def) continue;

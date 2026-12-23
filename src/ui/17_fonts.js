@@ -3,6 +3,20 @@
 ========================================================= */
 const Fonts = (() => {
   const F = { dir: "" };
+  /* 4.2.1：fonts フォルダの字体は、画面には足してあっても、書き出す絵（別に組む紙）からは見えない。
+     その丁に名前が出てくるものだけ、絵の中へ入れて渡す */
+  const files = [];
+  F.keep = (families, buf, desc) => { files.push({ families, desc, blob: new Blob([buf]), url: "" }); };
+  F.embedCSS = async xml => {
+    let css = "";
+    for(const f of files){
+      const fams = f.families.filter(n => xml.includes(n) || xml.includes(esc(n)));
+      if(!fams.length) continue;
+      if(!f.url) f.url = await blobToDataURL(f.blob);
+      for(const n of fams) css += '@font-face{font-family:"' + n.replace(/["\\]/g, "\\$&") + '";src:url(' + f.url + ");font-weight:" + f.desc.weight + ";font-style:" + f.desc.style + "}";
+    }
+    return css;
+  };
   const BUILTIN = /^(Yu Mincho|游明朝|Yu Gothic|游ゴシック|Palatino|Palatino Linotype|Georgia|Times New Roman|Meiryo|メイリオ|MS Mincho|ＭＳ 明朝|Arial|Bahnschrift|Courier New)$/;
   const famOf = stack => String(stack || "").split(",")[0].replace(/["']/g, "").trim();
   const ROLE = { jp: "和文", lt: "欧文", fh: "見出し", hand: "書き込み" };
@@ -26,7 +40,7 @@ const Fonts = (() => {
     return [...map.values()];
   }
   function status(e){
-    const ok = fontAvail(e.fam) || BUILTIN.test(e.fam);
+    const ok = files.some(f => f.families.includes(e.fam)) || fontAvail(e.fam) || BUILTIN.test(e.fam);
     return { ok, used: ok ? e.fam : firstFont(e.stack) };
   }
   function linkOf(e){

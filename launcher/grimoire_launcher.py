@@ -35,7 +35,7 @@ from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from pathlib import Path
 
 APP_NAME = "写本工房"
-VERSION = "4.1"
+VERSION = "4.2.1"
 APP_DIR = Path(__file__).resolve().parent
 INDEX = "grimoire_writer.html"
 
@@ -171,7 +171,7 @@ def api_ping():
         "pillow": False, "webview": False, "window": WINDOW_KIND,
         "autosave_sec": CFG.get("autosave_sec", 120),
         "insert_max_edge": CFG.get("insert_max_edge", 2000),
-        "features": ["thumbs_url", "fonts", "watch_dirs", "events", "backup_v4"],
+        "features": ["thumbs_url", "fonts", "watch_dirs", "events", "backup_v4", "autosave_list"],
     }
 
 
@@ -197,7 +197,38 @@ def api_load_manuscript(name):
     f = ms_dir() / (safe_name(name) + ".json")
     if not f.exists():
         raise FileNotFoundError("原稿が見つかりません: " + f.name)
-    return {"name": f.stem, "data": json.loads(f.read_text("utf-8"))}
+    # この原稿に、保存していない続き（原稿より新しい自動保存）があれば知らせる
+    a = AUTO_DIR / f.name
+    info = _draft_info(a) if a.exists() else None
+    return {"name": f.stem, "data": json.loads(f.read_text("utf-8")), "unsaved": info["at"] if info and info["newer"] else ""}
+
+
+WRITING = threading.Lock()
+
+
+def write_safe(path: Path, text: str):
+    """途中で止まっても元のファイルが壊れないように書く：別名に書き、ディスクへ確定させてから置き換える"""
+    with WRITING:                              # 同じ原稿の書き込みが重なっても、順に
+        tmp = path.with_name(path.name + ".tmp")
+        with open(tmp, "w", encoding="utf-8") as fp:
+            fp.write(text)
+            fp.flush()
+            os.fsync(fp.fileno())
+        for i in range(8):                     # Windows では、ウイルス対策などがファイルをつかんでいる間は置き換えられない。少し待ってやり直す
+            try:
+                tmp.replace(path)
+                return
+            except PermissionError:
+                if i == 7:
+                    raise
+                time.sleep(.05 * (i + 1))
+
+
+def backups_of(name, form4=False):
+    """その原稿の控えだけ（名前の頭が同じ別の原稿――「第2話」と「第2話-1」など――を混ぜない）"""
+    mid = "-形式4の控え" if form4 else ""
+    pat = re.compile(re.escape(name) + mid + r"-\d{8}-\d{6}\.json", re.I)
+    return sorted(p for p in BAK_DIR.iterdir() if pat.fullmatch(p.name))
 
 
 def api_save_manuscript(name, data):
@@ -210,23 +241,29 @@ def api_save_manuscript(name, data):
                 old_v = int(json.loads(f.read_text("utf-8")).get("v") or 0)
             except Exception:
                 old_v = 0
-            if old_v and old_v < 5 and not list(BAK_DIR.glob(f"{name}-形式4の控え-*.json")):
+            if old_v and old_v < 5 and not backups_of(name, form4=True):
                 shutil.copy2(f, BAK_DIR / f"{name}-形式4の控え-{stamp()}.json")
             shutil.copy2(f, BAK_DIR / f"{name}-{stamp()}.json")
-            olds = sorted(p for p in BAK_DIR.glob(f"{name}-*.json") if "形式4の控え" not in p.name)
-            for old in olds[:-10]:
+            for old in backups_of(name)[:-10]:
                 old.unlink(missing_ok=True)
         except Exception:
             pass
-    tmp = f.with_suffix(".json.tmp")
-    tmp.write_text(json.dumps(data, ensure_ascii=False), "utf-8")
-    tmp.replace(f)
+    write_safe(f, json.dumps(data, ensure_ascii=False))
     return {"name": name, "path": str(f), "kb": max(1, round(f.stat().st_size / 1024))}
 
 
-def api_autosave(data, name=""):
+AUTO_AT = {}
+
+
+def api_autosave(data, name="", at=0):
     f = AUTO_DIR / (safe_name(name, "自動保存") + ".json")
-    f.write_text(json.dumps(data, ensure_ascii=False), "utf-8")
+    if at and at < AUTO_AT.get(f.name, 0):     # 追い越された古い分は書かない（窓を閉じるときの分と行き違ったとき）
+        return {"path": str(f), "at": datetime.now().strftime("%H:%M:%S")}
+    AUTO_AT[f.name] = at
+    write_safe(f, json.dumps(data, ensure_ascii=False))
+    if f.stem.startswith(DRAFT):          # 名前のない下書きは 30 個まで（古いものから消す）
+        for old in sorted((p for p in AUTO_DIR.glob("*.json") if p.stem.startswith(DRAFT)), key=lambda p: p.stat().st_mtime)[:-30]:
+            old.unlink(missing_ok=True)
     return {"path": str(f), "at": datetime.now().strftime("%H:%M:%S")}
 
 
@@ -314,26 +351,69 @@ def api_themes_set(themes):
     return {"ok": True, "n": len(themes)}
 
 
+DRAFT = "名前のない原稿 "       # 名前を付ける前の原稿の自動保存（原稿ごとに別のファイル）
+
+
+def _draft_info(f: Path):
+    """自動保存の 1 つ：名前（なければ空）と、原稿フォルダのものより新しいか"""
+    s = f.stat()
+    ms = ms_dir() / f.name
+    return {"id": f.stem, "name": "" if f.stem == "自動保存" or f.stem.startswith(DRAFT) else f.stem,
+            "at": datetime.fromtimestamp(s.st_mtime).strftime("%m/%d %H:%M"), "kb": max(1, round(s.st_size / 1024)),
+            "newer": (not ms.exists()) or s.st_mtime > ms.stat().st_mtime + 2}
+
+
+def _autosaves():
+    return sorted(AUTO_DIR.glob("*.json"), key=lambda p: p.stat().st_mtime, reverse=True)
+
+
 def api_autosave_latest():
-    files = sorted(AUTO_DIR.glob("*.json"), key=lambda p: p.stat().st_mtime, reverse=True)
-    if not files:
-        return None
-    f = files[0]
-    name = f.stem
-    ms = ms_dir() / (name + ".json")
-    newer = (not ms.exists()) or f.stat().st_mtime > ms.stat().st_mtime + 2
-    try:
-        data = json.loads(f.read_text("utf-8"))
-    except Exception:
-        return None
-    return {"name": "" if name == "自動保存" else name, "at": datetime.fromtimestamp(f.stat().st_mtime).strftime("%m/%d %H:%M"), "newer": newer, "data": data}
+    for f in _autosaves():
+        try:
+            info = _draft_info(f)
+            if info["newer"]:
+                return dict(info, data=json.loads(f.read_text("utf-8")))
+        except Exception:
+            continue                       # 壊れているものは飛ばして、次に新しいもの
+    return None
 
 
-def api_autosave_clear(name=""):
+def api_autosave_list():
+    """保存していない下書き（原稿フォルダのものより新しい自動保存）の一覧。新しいほうから 12 個"""
+    out = []
+    for f in _autosaves():
+        if len(out) >= 12:
+            break
+        try:
+            info = _draft_info(f)
+            if not info["newer"]:
+                continue
+            if not info["name"]:
+                flow = str(json.loads(f.read_text("utf-8")).get("flow") or "")
+                text = re.sub(r"\s+", " ", re.sub(r"<[^>]*>", " ", flow)).strip()
+                info["title"] = (text[:18] + "…" if len(text) > 18 else text) or "（何も書いていない原稿）"
+            out.append(info)
+        except Exception:
+            continue
+    return out
+
+
+def api_autosave_load(name):
+    f = AUTO_DIR / (safe_name(name, "自動保存") + ".json")
+    if not f.exists():
+        raise FileNotFoundError("その下書きは見つかりません")
+    return dict(_draft_info(f), data=json.loads(f.read_text("utf-8")))
+
+
+def api_autosave_clear(name="", keep=False):
+    """自動保存を片づける。keep なら、消さずに控えへ移す"""
     f = AUTO_DIR / (safe_name(name, "自動保存") + ".json")
     if f.exists():
         try:
-            f.unlink()
+            if keep:
+                f.replace(BAK_DIR / f"{f.stem}-{stamp()}.json")
+            else:
+                f.unlink()
         except Exception:
             pass
     return {"ok": True}
@@ -506,7 +586,7 @@ API = {
     "export_png": api_export_png, "list_images": api_list_images, "read_image": api_read_image,
     "pick_folder": api_pick_folder, "reveal": api_reveal, "prefs_get": api_prefs_get, "prefs_set": api_prefs_set,
     "themes_get": api_themes_get, "themes_set": api_themes_set, "autosave_latest": api_autosave_latest,
-    "autosave_clear": api_autosave_clear,
+    "autosave_clear": api_autosave_clear, "autosave_list": api_autosave_list, "autosave_load": api_autosave_load,
     # v4
     "watch_remove": api_watch_remove, "list_fonts": api_list_fonts, "read_file": api_read_file,
 }
@@ -527,6 +607,23 @@ def push_files(paths):
             EVENTS.append({"type": "files", "paths": ok, "at": time.time()})
             EVENT_LOCK.notify_all()
     return ok
+
+
+class Busy:
+    """いま受け取っている仕事の数（自動保存の途中でランチャーが終わらないように）"""
+    def __init__(self):
+        self.n, self.lock = 0, threading.Lock()
+
+    def __enter__(self):
+        with self.lock:
+            self.n += 1
+
+    def __exit__(self, *a):
+        with self.lock:
+            self.n -= 1
+
+
+BUSY = Busy()
 
 
 # ------------------------------------------------------------------
@@ -617,6 +714,10 @@ class Handler(BaseHTTPRequestHandler):
             return
 
     def do_POST(self):
+        with BUSY:                          # 受け取っている間は、窓が閉じてもランチャーを終わらせない
+            self._post()
+
+    def _post(self):
         u = urllib.parse.urlparse(self.path)
         try:
             n = int(self.headers.get("Content-Length") or 0)
@@ -754,6 +855,10 @@ def main():
             print("  窓を閉じると、ランチャーも終わります。")
             proc.wait()
             time.sleep(1.2)            # 閉じる前の自動保存が届くのを待つ
+            for _ in range(100):       # 大きい原稿を受け取っている途中なら、書き終わるまで（長くて 10 秒）
+                if BUSY.n == 0:
+                    break
+                time.sleep(.1)
         else:
             print(f"\n  {url}\n  終了するには、この画面で Ctrl+C を押してください。")
             while True:

@@ -15,9 +15,6 @@ const Bridge = (() => {
     if(!j.ok) throw new Error(j.error || "処理に失敗しました");
     return j.result;
   }
-  function beacon(method, args){
-    try{ navigator.sendBeacon("/api", new Blob([JSON.stringify({ token: TOKEN, method, args: args || {} })], { type: "application/json" })); }catch(e){}
-  }
   const G = () => window.Grimoire;
   const shortPath = p => (p || "").length > 44 ? "…" + p.slice(-43) : (p || "");
   const firstTitle = () => { const t = document.querySelector("#flow > h1"); return t ? t.textContent.trim().replace(/\s+/g, "") : ""; };
@@ -40,14 +37,35 @@ const Bridge = (() => {
       name = v.trim() || "無題の書";
     }
     try{
+      const no = IO.changeNo(), draft = IO.draftId;
       const r = await rpc("save_manuscript", { name, data: G().serialize() });
       G().setDocName(r.name);
-      G().markSaved();
+      IO.keptUpTo(no);
+      if(IO.changeNo() === no) G().markSaved(); else IO.savedAt = new Date();   // 保存している間に打った分は、未保存のまま残す
+      dropDraft(draft);
       IO.setPlace && IO.setPlace(r.path || ("原稿\\" + r.name + ".json"));
       Start.remember(r.name, { via: "launcher" });
       rpc("autosave_clear", { name: r.name }).catch(() => {});
       UI.toast("保存しました　" + r.name + ".json（" + r.kb + "KB）");
     }catch(e){ UI.alert("保存できませんでした", e.message); }
+  }
+  /* 原稿フォルダの原稿を開く。保存していない続きが残っていれば、どちらから始めるか尋ねる */
+  async function openManuscript(name){
+    try{
+      const r = await rpc("load_manuscript", { name });
+      G().load(r.data, { name: r.name });
+      G().markSaved();
+      IO.setPlace && IO.setPlace("原稿\\" + r.name + ".json");
+      UI.toast("開きました　" + r.name);
+      if(r.unsaved){
+        let rest = false;
+        UI.sheet(h("div", {}, h("p", { text: "「" + r.name + "」には、保存していない続き（" + r.unsaved + " の自動保存）があります。続きから開きますか？" }),
+          h("div", { class: "foot" },
+            h("button", { class: "mbtn", id: "cfNo", text: "保存した所から始める", onclick: () => UI.closeSheet() }),
+            h("button", { class: "mbtn primary", id: "cfYes", text: "続きから開く", onclick: () => { rest = true; UI.closeSheet(); openDraft(r.name); } }))),
+          { onClose: () => { if(!rest) rpc("autosave_clear", { name: r.name, keep: true }).catch(() => {}); } });      // 使わない続きも、消さずに控えへ移す
+      }
+    }catch(e){ UI.alert("開けませんでした", e.message); }
   }
   async function openList(){
     let list;
@@ -57,29 +75,47 @@ const Bridge = (() => {
       const row = h("div", { class: "msrow" }, h("b", { text: m.name }), h("span", { text: m.mtime }), h("span", { text: m.kb + "KB" }));
       row.onclick = () => {
         UI.closeSheet();
-        const go = async () => {
-          try{
-            const r = await rpc("load_manuscript", { name: m.name });
-            G().load(r.data, { name: r.name });
-            G().markSaved();
-            IO.setPlace && IO.setPlace("原稿\\" + r.name + ".json");
-            UI.toast("開きました　" + r.name);
-          }catch(e){ UI.alert("開けませんでした", e.message); }
-        };
-        if(G().isDirty()) UI.confirm("保存していない変更があります。このまま「" + m.name + "」を開きますか？", go, "開く");
-        else go();
+        IO.replaceWith("いまの原稿を閉じて、「" + m.name + "」を開きます。", () => openManuscript(m.name), "開く");
       };
       ls.appendChild(row);
     });
+    // 4.2.1：保存しないまま閉じた原稿（自動保存に残っているもの）も並べる
+    let drafts = [];
+    if(has("autosave_list")) try{ drafts = await rpc("autosave_list"); }catch(e){}
+    drafts = drafts.filter(d => d.id !== IO.autoNameNow());
+    const ds = h("div", { class: "mslist" });
+    drafts.forEach(d => {
+      const row = h("div", { class: "msrow" }, h("b", { text: d.name || d.title || "名前のない原稿" }), h("span", { text: d.at }), h("span", { text: d.kb + "KB" }));
+      row.onclick = () => {
+        UI.closeSheet();
+        IO.replaceWith("いまの原稿を閉じて、下書きを開きます。", () => openDraft(d.id), "開く");
+      };
+      ds.appendChild(row);
+    });
     UI.sheet(h("div", {}, h("h4", { text: "原稿を開く" }), list.length ? null : h("p", { text: "原稿フォルダにまだ原稿がありません。" }), ls,
+      drafts.length ? h("h4", { text: "保存していない下書き（自動保存に残っているもの）", style: "margin-top:14px" }) : null, drafts.length ? ds : null,
       h("div", { class: "foot" },
         h("button", { class: "mbtn", text: "原稿フォルダを開く", onclick: () => rpc("reveal", { path: INFO.manuscripts }) }),
         h("button", { class: "mbtn primary", text: "閉じる", onclick: () => UI.closeSheet() }))));
   }
+  /* 自動保存の 1 つを開く（a = autosave_latest か autosave_load の返り）。残っているものなので、直すまでは残し直さない */
+  function openAuto(a){
+    G().load(a.data, { name: a.name || "", draftId: a.name ? "" : (a.id || "") });
+    IO.setPlace && IO.setPlace("");
+    IO.setDirty(true); IO.keptUpTo();
+    UI.toast("自動保存から開きました。保存するには Ctrl+S");
+  }
+  async function openDraft(id){
+    try{ openAuto(await rpc("autosave_load", { name: id })); }catch(e){ UI.alert("開けませんでした", e.message); }
+  }
+  /* 名前を付けた・保存したあとは、名前のないころの下書きを片づける */
+  function dropDraft(draft){
+    if(!draft) return;
+    if(has("autosave_list")) rpc("autosave_clear", { name: draft }).catch(() => {});
+    if(IO.draftId === draft) IO.draftId = "";
+  }
   function newDoc(go){
-    const run = () => { go(); G().setDocName(""); };
-    if(G().isDirty()) UI.confirm("いまの原稿を閉じて、新しく始めます。保存していない変更は自動保存に残っています。", run, "新しく始める");
-    else run();
+    IO.replaceWith("いまの原稿を閉じて、新しく始めます。", () => { go(); G().setDocName(""); }, "新しく始める");
   }
 
   /* ---------- 画像の書き出し（フォルダへ直接） ---------- */
@@ -187,6 +223,7 @@ const Bridge = (() => {
           await ff.load();
           document.fonts.add(ff);
         }
+        Fonts.keep(f.families && f.families.length ? f.families : [f.name], buf, desc);
         n++;
       }catch(e){ console.warn("字体を読めませんでした", f.file); }
     }
@@ -201,8 +238,7 @@ const Bridge = (() => {
       try{
         const f = await rpc("read_file", { path: p });
         if(f.kind === "json"){
-          const go = () => { G().load(f.data, { name: f.name }); IO.setPlace && IO.setPlace(p); UI.toast("開きました　" + f.name); };
-          if(G().isDirty()) UI.confirm("保存していない変更があります。このまま「" + f.name + "」を開きますか？", go, "開く"); else go();
+          IO.replaceWith("いまの原稿を閉じて、「" + f.name + "」を開きます。", () => { G().load(f.data, { name: f.name }); IO.setPlace && IO.setPlace(p); UI.toast("開きました　" + f.name); }, "開く");
         } else if(f.kind === "text"){
           if(IO.importText) IO.importText(f.text, { name: f.name, md: f.ext !== ".txt" || true });
         } else if(f.kind === "image"){
@@ -221,11 +257,18 @@ const Bridge = (() => {
   }
 
   /* ---------- 組み込み ---------- */
+  /* 自動保存の名前：原稿の名前。まだ名前がなければ、原稿ごとに別の下書きの名前（古いランチャーなら、これまでどおり 1 つ） */
+  const autoName = () => has("autosave_list") ? IO.autoName() : IO.name;
+  const autoArgs = (data, name) => has("autosave_list") ? { data, name, at: Date.now() } : { data, name };
   async function install(){
     const g = G();
     g.setHandlers({
       save, open: openList, newDoc,
-      autosave: async data => { const r = await rpc("autosave", { data, name: g.docName() }); g.markAutosaved(); return r; },
+      autosave: async data => {
+        const name = autoName(), draft = IO.draftId, r = await rpc("autosave", autoArgs(data, name));
+        if(draft !== name) dropDraft(draft);          // 途中で名前が付いた：名前のないころの下書きは要らない
+        g.markAutosaved(); return r;
+      },
       saveImages, resolveDrop,
       saveThemes: list => rpc("themes_set", { themes: list }).catch(() => {})
     });
@@ -243,7 +286,7 @@ const Bridge = (() => {
       let cont = null;
       try{
         const a = await rpc("autosave_latest");
-        if(a && a.newer && a.data) cont = { label: a.at + " の自動保存" + (a.name ? "「" + a.name + "」" : ""), open: () => { g.load(a.data, { name: a.name || "" }); UI.toast("自動保存から開きました。保存するには Ctrl+S"); } };
+        if(a && a.newer && a.data) cont = { label: a.at + " の自動保存" + (a.name ? "「" + a.name + "」" : ""), open: () => openAuto(a) };
       }catch(e){}
       if(Prefs.get("startScreen", true) === false){
         if(cont) UI.confirm("前回の続き（" + cont.label + "）を開きますか？", cont.open, "続きを開く", "新しく始める");
@@ -252,11 +295,20 @@ const Bridge = (() => {
         try{ list = await rpc("list_manuscripts"); }catch(e){}
         const seen = await Start.recent();
         const recent = list.slice(0, 8).map(m => ({ name: m.name, mtime: m.mtime, thumb: (seen.find(x => x.name === m.name) || {}).thumb || "",
-          open: async () => { try{ const r = await rpc("load_manuscript", { name: m.name }); g.load(r.data, { name: r.name }); g.markSaved(); IO.setPlace("原稿\\" + r.name + ".json"); UI.toast("開きました　" + r.name); }catch(e){ UI.alert("開けませんでした", e.message); } } }));
+          open: () => IO.replaceWith("いまの原稿を閉じて、「" + m.name + "」を開きます。", () => openManuscript(m.name), "開く") }));
         Start.show({ cont, recent });
       }
     }
-    window.addEventListener("beforeunload", () => { if(g.isDirty()) beacon("autosave", { data: g.serialize(), name: g.docName() }); });
+    // 窓を閉じるとき：残っていない変更があれば送る。閉じぎわに送れるのは 64KB までなので、
+    // それより大きい原稿（挿絵入り）は、送りはじめてから「閉じますか」を出し、その間に届かせる
+    window.addEventListener("beforeunload", e => {
+      if(!IO.pendingAutosave()) return;
+      const no = IO.changeNo(), body = JSON.stringify({ token: TOKEN, method: "autosave", args: autoArgs(g.serialize(), autoName()) });
+      const blob = new Blob([body], { type: "application/json" });
+      if(blob.size < 60000){ try{ if(navigator.sendBeacon("/api", blob)) return; }catch(err){} }
+      fetch("/api", { method: "POST", headers: { "Content-Type": "application/json" }, body }).then(r => r.json()).then(j => { if(j.ok){ IO.keptUpTo(no); g.markAutosaved(); } }).catch(() => {});
+      e.preventDefault(); e.returnValue = "";
+    });
     UI.toast("ランチャーに接続しました（保存・書き出しはフォルダへ直接）");
   }
   function init(){

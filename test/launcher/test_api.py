@@ -84,6 +84,78 @@ class LauncherAPI(unittest.TestCase):
         names = [x["name"] for x in self.call("list_manuscripts")["result"]]
         self.assertIn("試し", names)
 
+    def test_backups_of_similar_names(self):
+        # 4.2.1：控えの片づけは、その原稿の控えだけ（頭が同じ名前や、[ ] の入った名前を巻き込まない）
+        n = [0]
+
+        def st():
+            n[0] += 1
+            return "20261223-%06d" % n[0]
+        keep, self.m.stamp = self.m.stamp, st
+        try:
+            for i in range(6):
+                self.m.api_save_manuscript("第2話-1", {"v": 5, "i": i})
+            for name in ("第2話", "[案]布告"):
+                for i in range(14):
+                    self.m.api_save_manuscript(name, {"v": 5, "i": i})
+        finally:
+            self.m.stamp = keep
+        self.assertEqual(len(self.m.backups_of("第2話-1")), 5)
+        self.assertEqual(len(self.m.backups_of("第2話")), 10)
+        self.assertEqual(len(self.m.backups_of("[案]布告")), 10)
+
+    def test_autosave_drafts(self):
+        # 4.2.1：名前のない原稿は、原稿ごとに別の下書きとして残り、一覧から開ける
+        for f in self.m.AUTO_DIR.glob("*.json"):
+            f.unlink()
+        a, b = "名前のない原稿 2026-12-23 120000001", "名前のない原稿 2026-12-23 120000002"
+        self.assertTrue(self.call("autosave", name=a, data={"v": 5, "flow": "<p>一つ目の&nbsp;物語</p>"})["ok"])
+        self.assertTrue(self.call("autosave", name=b, data={"v": 5, "flow": "<p>二つ目</p>"})["ok"])
+        ls = self.call("autosave_list")["result"]
+        self.assertEqual({x["id"] for x in ls}, {a, b})
+        self.assertTrue(all(x["name"] == "" for x in ls))
+        r = self.call("autosave_load", name=a)["result"]
+        self.assertIn("一つ目", r["data"]["flow"])
+        # 読めない自動保存がいちばん新しくても、その次のものを出す
+        time.sleep(.05)
+        (self.m.AUTO_DIR / "壊れた.json").write_text("{", "utf-8")
+        self.assertEqual(self.call("autosave_latest")["result"]["id"], b)
+        # 保存ずみの原稿の自動保存は、下書きに出さない
+        self.call("autosave", name="済み", data={"v": 5, "flow": ""})
+        self.call("save_manuscript", name="済み", data={"v": 5, "flow": ""})
+        self.assertNotIn("済み", [x["id"] for x in self.call("autosave_list")["result"]])
+        # 名前のない下書きは 30 個まで
+        for i in range(35):
+            self.m.api_autosave({"v": 5}, "名前のない原稿 試し %03d" % i)
+        self.assertEqual(len(list(self.m.AUTO_DIR.glob("名前のない原稿 *.json"))), 30)
+        self.assertEqual(list(self.m.AUTO_DIR.glob("*.tmp")), [])
+
+    def test_unsaved_rest_is_told(self):
+        # 4.2.1：保存していない続きがある原稿は、開くときに分かる。使わない続きは控えへ移る
+        self.call("save_manuscript", name="続きもの", data={"v": 5, "flow": "<p>一</p>"})
+        self.assertEqual(self.call("load_manuscript", name="続きもの")["result"]["unsaved"], "")
+        self.call("autosave", name="続きもの", data={"v": 5, "flow": "<p>二</p>"})
+        t = time.time() + 60
+        import os
+        os.utime(self.m.AUTO_DIR / "続きもの.json", (t, t))
+        self.assertTrue(self.call("load_manuscript", name="続きもの")["result"]["unsaved"])
+        self.call("autosave_clear", name="続きもの", keep=True)
+        self.assertFalse((self.m.AUTO_DIR / "続きもの.json").exists())
+        self.assertTrue(any("二" in p.read_text("utf-8") for p in self.m.backups_of("続きもの")))
+
+    def test_late_autosave_is_ignored(self):
+        # 4.2.1：先に送った古い自動保存が、後から届いても上書きしない。同時に書いても壊れない
+        self.call("autosave", name="行き違い", data={"v": 5, "flow": "新"}, at=200)
+        self.call("autosave", name="行き違い", data={"v": 5, "flow": "旧"}, at=100)
+        f = self.m.AUTO_DIR / "行き違い.json"
+        self.assertEqual(json.loads(f.read_text("utf-8"))["flow"], "新")
+        big = "あ" * 400000
+        ts = [threading.Thread(target=self.call, args=("autosave",), kwargs={"name": "行き違い", "data": {"v": 5, "flow": big + str(i)}, "at": 300 + i}) for i in range(8)]
+        [x.start() for x in ts]
+        [x.join() for x in ts]
+        self.assertTrue(json.loads(f.read_text("utf-8"))["flow"].startswith(big))
+        self.assertEqual(list(self.m.AUTO_DIR.glob("*.tmp")), [])
+
     def test_safe_name(self):
         r = self.call("save_manuscript", name="../../外へ", data={"v": 5})
         self.assertTrue(r["ok"])

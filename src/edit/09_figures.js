@@ -1037,7 +1037,7 @@ const Figures = (() => {
       let text = new TextDecoder("utf-8").decode(buf);
       if(/\.json$/i.test(doc.name)){
         const go = () => { try{ IO.load(JSON.parse(text), { name: doc.name.replace(/\.json$/i, "") }); UI.toast("開きました：" + doc.name); }catch(err){ UI.alert("開けませんでした", err.message); } };
-        if(IO.dirty) UI.confirm("保存していない変更があります。このまま「" + doc.name + "」を開きますか？", go, "開く"); else go();
+        IO.replaceWith("いまの原稿を閉じて、「" + doc.name + "」を開きます。", go, "開く");
       } else {
         if(/\uFFFD/.test(text)){ try{ text = new TextDecoder("shift_jis").decode(buf); }catch(err){} }
         TextIO.importAsDoc(text, { name: doc.name.replace(/\.(txt|md|markdown)$/i, "") });
