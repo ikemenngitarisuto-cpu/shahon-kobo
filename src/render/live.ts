@@ -75,7 +75,7 @@ class LiveImpl {
           const t0 = performance.now();
           for(const t of todo){
             if(!kami.settled(t.b.job)) continue;
-            const b = m.hic ? t.b : this.pages.build(t.i, n, { ...this.opt(), still: stills.get(t.i)! }); kami.draw(b.job, v, "p" + t.i); this.count++;
+            const b = m.hic ? t.b : this.pages.build(t.i, n, { ...this.opt(), still: stills.get(t.i)! }); if(!kami.settled(b.job)) continue; kami.draw(b.job, v, "p" + t.i); this.count++;
             if(this.times.length < 8){ kami.X.sync(); this.time(performance.now() - t0); }
             this.put(t.p, kami.canvas, K); t.p.sig = t.b.sig; t.p.showing = "ink"; this.seen.add(t.i);
             if(performance.now() - t0 > 26) break;
@@ -140,8 +140,8 @@ async function paintOne(i: number, K: number, opt: PageOpt, step?: (done: number
       try{
         // 窓が隠れていると写す合図が来ないので、そのときは SVG で写す（絵は同じ）
         if(!still && (!m.hic || document.visibilityState !== "visible")) await asStill();
-        if(still){ draw(build(still)); return; }
-        const c = build(); try{ await m.inPaint(() => draw(c), 20000); }catch(e){ if(!/合図/.test(String(e))) throw e; await asStill(); draw(build(still)); }
+        if(still){ const c = build(still); await kami.ready(c.job); draw(c); return; }
+        const c = build(); await kami.ready(c.job); try{ await m.inPaint(() => draw(c), 20000); }catch(e){ if(!/合図/.test(String(e))) throw e; await asStill(); draw(build(still)); }
       } finally { m.book.classList.remove("kamidake"); }
     });
     step?.(++done, all);
