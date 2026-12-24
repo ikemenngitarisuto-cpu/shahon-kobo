@@ -1,4 +1,4 @@
-// 試験を走らせる：node test/run.js [unit|ui] [名前の一部]
+// 試験を走らせる：node test/run.js [unit|ui|accept] [名前の一部]
 //   test/unit/*.js と test/ui/*.js はどれも module.exports = { name, run: async (app, t) => {...} } の形。
 //   server: true を付けると、一時フォルダで裏方を立ててつないだ状態で開く（app.srv）。kami: true で新しい描き方も使う（遅い）
 //   ブラウザ（Chromium 148。CHROME=… で別のもの）を 1 つだけ起こし、試験ごとに新しい頁で本体を開く。
@@ -23,7 +23,7 @@ function makeT(name, log){
 
 (async () => {
   const [kind, filter] = process.argv.slice(2);
-  const dirs = kind === "unit" ? ["unit"] : kind === "ui" ? ["ui"] : ["unit", "ui"];
+  const dirs = ["unit", "ui", "accept"].includes(kind) ? [kind] : ["unit", "ui", "accept"];
   const files = [];
   for(const d of dirs){
     const dir = path.join(__dirname, d);

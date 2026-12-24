@@ -49,7 +49,7 @@ export class Cho {
 class KeepImpl {
   cur = new Cho(this, null); private old: Cho[] = [];
   /** 新しい帳に替える */
-  begin(first: Line[], name = ""){ this.swap(new Cho(this, first)); this.cur.want = name; }
+  begin(first: Line[], name = ""){ const c = new Cho(this, first); c.want = name; this.swap(c); }
   /** 開いた原稿の帳に替える */
   attach(info: { doc: number; name: string; place: string }, last: number){ const c = new Cho(this, null); c.doc = info.doc; c.name = info.name; c.place = info.place; c.n = last; this.swap(c); }
   private swap(c: Cho){ if(this.cur.rows.length) this.old.push(this.cur); this.cur = c; this.tell(c); bus.emit("name", this.title); }

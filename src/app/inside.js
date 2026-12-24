@@ -12,7 +12,7 @@ import { Shelf } from "./shelf.js";
 import { Start } from "./start.ts";
 import { Strip } from "./strip.ts";
 import { Cmd, Keys, UI } from "./ui.ts";
-import { $, $$, Bus, Prefs, h } from "../base/dom.js";
+import { $, $$, Bus, IDB, Prefs, h } from "../base/dom.js";
 import { late } from "../base/late.js";
 import { Hist, Sel } from "../doc/history.js";
 import { IO } from "../doc/io.js";
@@ -39,5 +39,5 @@ import { Live, paintPage } from "../render/live.ts";
 import { kindOf } from "../render/looks.ts";
 import { PaperWorker } from "../render/paper_worker.js";
 
-const Inside = { $, $$, h, S, DEF, World, Book, Edit, Fmt, Figures, Tables, Hist, IO, TextIO, Export, Zip, Paper, PaperParts, PaperWorker, Orn, Heads, Gallery, Panel, Sel, THEMES, THEME_MAP, themeById, themeIntoS, applyWay, waysOf, mixTheme, mixId, PAGE_SIZES, SEED_TEXT, SAMPLE_HTML, BUNREI, Prefs, Bus, Objs, HeadEdit, UI, Cmd, Strip, Insert, Output, Check, Keys, Shelf, Rail, Status, Start, Fonts, Find, Help, Keep, Ura, Link, yomu, matomeru, late, Live, paintPage, kindOf };
+const Inside = { $, $$, h, IDB, S, DEF, World, Book, Edit, Fmt, Figures, Tables, Hist, IO, TextIO, Export, Zip, Paper, PaperParts, PaperWorker, Orn, Heads, Gallery, Panel, Sel, THEMES, THEME_MAP, themeById, themeIntoS, applyWay, waysOf, mixTheme, mixId, PAGE_SIZES, SEED_TEXT, SAMPLE_HTML, BUNREI, Prefs, Bus, Objs, HeadEdit, UI, Cmd, Strip, Insert, Output, Check, Keys, Shelf, Rail, Status, Start, Fonts, Find, Help, Keep, Ura, Link, yomu, matomeru, late, Live, paintPage, kindOf };
 export { Inside };

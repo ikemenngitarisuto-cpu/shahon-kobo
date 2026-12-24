@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """画面の試験のために、一時フォルダで裏方の受け口だけを立てる（窓は開かない）。
-   使い方： python serve.py [フォルダ]   （フォルダを渡すと、前に使った原稿をそのまま開ける）
+   使い方： python serve.py [フォルダ]   [番号]   （フォルダを渡すと、前に使った原稿をそのまま開ける）
    標準入力に 1 行の JSON で頼む：{"push":[ファイル]}（起動.bat へ落としたことにする）、{"bye":1}"""
 import importlib.util
 import json
@@ -33,7 +33,7 @@ if __name__ == "__main__":
     if not (tmp / "挿絵").exists():
         (tmp / "挿絵").mkdir()
     m.CFG["watch_dirs"] = [str(tmp / "挿絵")]
-    srv, port = m.start_server(0)
+    srv, port = m.start_server(int(sys.argv[2]) if len(sys.argv) > 2 else 0)
     print(json.dumps({"url": f"http://127.0.0.1:{port}/#t={m.TOKEN}", "dir": str(tmp), "token": m.TOKEN, "port": port}), flush=True)
     for line in sys.stdin:
         cmd = json.loads(line)

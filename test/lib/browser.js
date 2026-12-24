@@ -29,8 +29,8 @@ async function launch(){
 }
 
 /* 裏方（server/shahon_server.py）を一時フォルダで立てる。dir を渡すと、前に使ったフォルダのまま立て直す */
-async function serve(dir){
-  const p = spawn("python3", [path.join(ROOT, "test", "server", "serve.py"), ...(dir ? [dir] : [])], { stdio: ["pipe", "pipe", "inherit"] });
+async function serve(dir, port){
+  const p = spawn("python3", [path.join(ROOT, "test", "server", "serve.py"), ...(dir ? [dir] : []), ...(port ? [String(port)] : [])], { stdio: ["pipe", "pipe", "inherit"] });
   let buf = ""; const wait = [];
   p.stdout.on("data", d => { buf += d; let k; while((k = buf.indexOf("\n")) >= 0){ const l = buf.slice(0, k); buf = buf.slice(k + 1); const w = wait.shift(); if(w) w(JSON.parse(l)); } });
   const next = () => new Promise(r => wait.push(r)), info = await next();
