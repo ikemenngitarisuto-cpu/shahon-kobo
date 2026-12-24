@@ -32,6 +32,7 @@ import time
 import urllib.parse
 import urllib.request
 import webbrowser
+import zlib
 from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -195,9 +196,9 @@ TICKET = Tickets()
 # 原稿
 # ------------------------------------------------------------------
 class Doc:
-    """開いている原稿。最後に書いた時の大きさと時刻を覚え、よそで変わっていたら上書きしない"""
-    def __init__(self, path: Path, last_n: int, new=False):
-        self.path, self.last_n, self.new, self.lock, self.taken = path, last_n, new, threading.Lock(), False
+    """開いている原稿。最後に書いた時の大きさ・時刻・中身の和を覚え、よそで変わっていたら上書きしない"""
+    def __init__(self, path: Path, last_n: int, crc: int, new=False):
+        self.path, self.last_n, self.crc, self.new, self.lock, self.taken = path, last_n, crc, new, threading.Lock(), False
         self.mark()
 
     def mark(self):
@@ -209,7 +210,15 @@ class Doc:
             s = self.path.stat()
         except FileNotFoundError:
             return False
-        return s.st_size == self.size and s.st_mtime_ns == self.mtime
+        if s.st_size != self.size:
+            return False
+        if s.st_mtime_ns == self.mtime:
+            return True
+        # 時刻だけが違う：同期ソフトなどが触っただけかもしれないので、中身で確かめる
+        if zlib.crc32(self.path.read_bytes()) != self.crc:
+            return False
+        self.mark()
+        return True
 
 
 DOCS = {}
@@ -242,13 +251,13 @@ def last_number(data: bytes) -> int:
     return 0
 
 
-def register(path: Path, last_n: int, new=False) -> int:
+def register(path: Path, data: bytes, new=False) -> int:
     with DOC_LOCK:
         for d in DOCS.values():
             if d.path == path:
                 d.taken = True                 # 同じ原稿を開き直した：前の窓からは、もう書けない
         i = max(DOCS, default=0) + 1
-        DOCS[i] = Doc(path, last_n, new)
+        DOCS[i] = Doc(path, last_number(data), zlib.crc32(data), new)
         return i
 
 
@@ -285,7 +294,7 @@ def api_open(q, body):
                 fp.truncate(keep)
                 fp.flush()
                 os.fsync(fp.fileno())
-    i = register(p, last_number(data))
+    i = register(p, data)
     return dict(info_of(i), cut=cut), data
 
 
@@ -307,7 +316,7 @@ def api_create(q, body):
             fp.write(body)
             fp.flush()
             os.fsync(fp.fileno())
-    i = register(p, last_number(body), True)
+    i = register(p, body, True)
     if key:
         MADE[key] = i
     return info_of(i)
@@ -328,19 +337,19 @@ def append_to(d: Doc, body: bytes):
         if not fresh:
             return
         daily_backup(d)
-        size = d.size
+        size, add = d.size, b"\n".join(fresh) + b"\n"
 
         def go():
             with open(d.path, "ab") as fp:
                 try:
-                    fp.write(b"\n".join(fresh) + b"\n")
+                    fp.write(add)
                     fp.flush()
                     os.fsync(fp.fileno())
                 except OSError:
                     fp.truncate(size)          # 途中までしか書けなかったら、書く前の姿へ戻す
                     raise
         stubborn(go)
-        d.last_n = last
+        d.last_n, d.crc = last, zlib.crc32(add, d.crc)
         d.mark()
 
 
@@ -360,7 +369,7 @@ def api_pack(q, body):
         if d.last_n != int(q.get("upto") or -1):
             raise Refuse("まとめ直している間に、続きが書かれました", "later")
         replace_safe(d.path, body)
-        d.last_n = last_number(body)
+        d.last_n, d.crc = last_number(body), zlib.crc32(body)
         d.mark()
     return {"kb": round(d.size / 1024)}
 
@@ -760,6 +769,18 @@ def api_check(q, body):
 EVENTS = []
 EVENT_LOCK = threading.Condition()
 LISTENER = [0]                # いま聞いている窓の番号（読み直した窓が来たら、前の聞き手はやめる）
+HEARING = [0]                 # つながっている窓の番号。窓が無ければ 0
+
+
+def window_alive() -> bool:
+    """窓がつながっているか。閉じた窓は、2 度目に書いたときに切れたと分かる"""
+    for _ in range(3):
+        if not HEARING[0]:
+            return False
+        with EVENT_LOCK:
+            EVENT_LOCK.notify_all()
+        time.sleep(.12)
+    return bool(HEARING[0])
 
 
 def push_files(paths):
@@ -914,7 +935,7 @@ class Handler(BaseHTTPRequestHandler):
         self.close_connection = True
         with EVENT_LOCK:
             LISTENER[0] += 1
-            me = LISTENER[0]
+            me = HEARING[0] = LISTENER[0]
             EVENT_LOCK.notify_all()
         try:
             self.wfile.write(b"\n")
@@ -922,14 +943,23 @@ class Handler(BaseHTTPRequestHandler):
             while True:
                 with EVENT_LOCK:
                     if not EVENTS and LISTENER[0] == me:
-                        EVENT_LOCK.wait(timeout=15)
+                        EVENT_LOCK.wait(timeout=10)
                     if LISTENER[0] != me:
                         return
                     fresh, EVENTS[:] = EVENTS[:], []      # 渡したものは忘れる（読み直した窓が、もう一度開かないように）
-                self.wfile.write(b"".join(json.dumps(e, ensure_ascii=False).encode("utf-8") + b"\n" for e in fresh) or b"\n")
-                self.wfile.flush()
+                try:
+                    self.wfile.write(b"".join(json.dumps(e, ensure_ascii=False).encode("utf-8") + b"\n" for e in fresh) or b"\n")
+                    self.wfile.flush()
+                except Exception:
+                    with EVENT_LOCK:
+                        EVENTS[:0] = fresh       # 渡せなかったものは、次の窓のために戻す
+                    raise
         except Exception:
             return
+        finally:
+            with EVENT_LOCK:
+                if HEARING[0] == me:
+                    HEARING[0] = 0
 
     def do_POST(self):
         with BUSY:                             # 受け取っている間は、窓が閉じても裏方を終わらせない
@@ -944,7 +974,8 @@ class Handler(BaseHTTPRequestHandler):
         if u.path == "/hand":                  # ふたつ目の起動から：ファイルを渡す（ブラウザからではないので Origin は無い）
             if self.headers.get("Host") != self._home() or self.headers.get("Origin") or not self._token(self.headers.get("X-Aikotoba")):
                 return self._no(403, "受けられません")
-            return self._json({"ok": True, "n": push_files(json.loads(body or b"{}").get("paths") or [])})
+            there = window_alive()             # 先に確かめる（閉じた窓に渡してしまわないように）
+            return self._json({"ok": True, "window": there, "n": push_files(json.loads(body or b"{}").get("paths") or [])})
         if not self._guard(True):
             return
         if u.path == "/last":                  # 窓を閉じる瞬間の分。ヘッダーを付けられないので、合言葉は中身に入る
@@ -989,9 +1020,43 @@ def hand_to_running(paths):
     try:
         req = urllib.request.Request(f"http://127.0.0.1:{info['port']}/hand", data=json.dumps({"paths": [str(Path(p).resolve()) for p in paths]}).encode("utf-8"), headers={"X-Aikotoba": info["token"]})
         with urllib.request.build_opener(urllib.request.ProxyHandler({})).open(req, timeout=2) as r:
-            return json.loads(r.read().decode("utf-8")).get("ok", False)
+            ans = json.loads(r.read().decode("utf-8"))
     except Exception:
         return False
+    if not ans.get("ok"):
+        return False
+    if ans.get("window"):
+        raise_window()
+    else:                                      # 裏方だけが残っていて、窓が無い：窓を開き直す
+        open_window(f"http://127.0.0.1:{info['port']}/#t={info['token']}" + ("&open=1" if paths else ""))
+    return True
+
+
+def raise_window():
+    """開いている写本工房の窓を手前に出す（Windows だけ。出せなくても困らない）"""
+    if os.name != "nt":
+        return
+    try:
+        import ctypes
+        from ctypes import wintypes
+        u, found = ctypes.windll.user32, []
+        for f, a in ((u.GetWindowTextW, [wintypes.HWND, wintypes.LPWSTR, ctypes.c_int]), (u.IsWindowVisible, [wintypes.HWND]), (u.IsIconic, [wintypes.HWND]), (u.ShowWindow, [wintypes.HWND, ctypes.c_int]), (u.SetForegroundWindow, [wintypes.HWND])):
+            f.argtypes = a
+
+        def each(h, _):
+            t = ctypes.create_unicode_buffer(400)
+            if u.IsWindowVisible(h) and u.GetWindowTextW(h, t, 400) and t.value.endswith("— " + APP_NAME):
+                found.append(h)
+            return True
+        kind = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+        u.EnumWindows.argtypes = [kind, wintypes.LPARAM]
+        u.EnumWindows(kind(each), 0)
+        for h in found[:1]:
+            if u.IsIconic(h):
+                u.ShowWindow(h, 9)
+            u.SetForegroundWindow(h)
+    except Exception:
+        pass
 
 
 # ------------------------------------------------------------------
@@ -1069,12 +1134,17 @@ def start_server(port=None):
 
 
 def main():
+    for f in (sys.stdout, sys.stderr):
+        try:
+            f.reconfigure(errors="replace")    # 黒い窓に出せない字が置き場所の名前にあっても、止まらないように
+        except Exception:
+            pass
     args = sys.argv[1:]
     port = int(args[args.index("--port") + 1]) if "--port" in args[:-1] else None
     files = [a for a in args if not a.startswith("--") and Path(a).is_file()]
     ensure_dirs()
     if hand_to_running(files):
-        print("開いている写本工房の窓へ渡しました。")
+        print("写本工房は、もう開いています。その窓を使います。")
         return 0
     load_config()
     if not (APP_DIR / INDEX).exists():
@@ -1094,6 +1164,8 @@ def main():
         if proc is not None:
             print("  窓を閉じると、この裏方も終わります。")
             proc.wait()
+            while window_alive():              # 開き直した別の窓が残っていれば、それが閉じるまで
+                time.sleep(2)
             time.sleep(1.0)                    # 閉じる瞬間の分が届くのを待つ
             for _ in range(100):               # 受け取っている途中なら、書き終わるまで（長くて 10 秒）
                 if BUSY.n == 0:

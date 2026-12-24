@@ -146,6 +146,16 @@ class T(unittest.TestCase):
         a = self.api("append", {"doc": r["doc"]}, op(2))
         self.assertEqual((a["ok"], a["code"]), (False, "changed"))
         self.assertEqual(f.read_bytes(), BASE + op(2, "ほかの PC で書いた"))
+        # 時刻だけが変わった（同期ソフトなどが触った）ときは、中身を見て、そのまま続ける
+        r0 = self.api("open", {"name": "よそ"})["info"]
+        os.utime(f, (time.time() + 50, time.time() + 50))
+        self.assertTrue(self.api("append", {"doc": r0["doc"]}, op(3))["ok"])
+        # 大きさが同じでも、中身が違えば止める
+        b = f.read_bytes()
+        f.write_bytes(b.replace(b"PC", b"XY"))
+        os.utime(f, (time.time() + 99, time.time() + 99))
+        self.assertEqual(self.api("append", {"doc": r0["doc"]}, op(4))["code"], "changed")
+        f.write_bytes(BASE + op(2))
         # 同じ原稿を別の窓で開いた：前の窓は書けない
         r1 = self.api("open", {"name": "よそ"})["info"]
         r2 = self.api("open", {"name": "よそ"})["info"]
@@ -226,14 +236,23 @@ class T(unittest.TestCase):
         f = self.tmp / "渡す.txt"
         f.write_bytes("霧".encode("cp932"))
         self.m.write_json(self.m.LOCK_PATH, {"port": self.port, "token": self.m.TOKEN})
+        opened = []
+        self.m.open_window = lambda url, *a: opened.append(url)
         self.assertTrue(self.m.hand_to_running([str(f)]))
+        self.assertEqual(len(opened), 1)                       # 窓が無いので、開き直す
+        self.assertIn(self.m.TOKEN, opened[0])
         c = http.client.HTTPConnection("127.0.0.1", self.port, timeout=10)
         c.request("GET", "/events", headers={"X-Aikotoba": self.m.TOKEN})
         r, ev = c.getresponse(), None
         while not ev:
             line = r.fp.readline().strip()
             ev = json.loads(line) if line else None
+        self.assertTrue(self.m.window_alive())
+        self.assertTrue(self.m.hand_to_running([]))
+        self.assertEqual(len(opened), 1)                       # 窓があるので、開かない
+        r.close()
         c.close()
+        self.assertFalse(self.m.window_alive())                # 閉じた窓は、すぐ分かる
         t = self.api("take", {"i": ev["files"][0]["i"]})
         self.assertEqual((t["info"]["name"], t["body"].decode("utf-8")), ("渡す", "霧"))
         self.m.write_json(self.m.LOCK_PATH, {"port": 1, "token": "古い"})
