@@ -85,7 +85,7 @@ const Fonts = (() => {
           h("td", { text: info ? info[1] : "—" }),
           h("td", {}, e.cur ? h("span", { class: "fcur", text: "いまの原稿" }) : null, document.createTextNode(th)),
           h("td", { html: e.ok ? '<span class="fontok">✓ 入っています</span>' : '<span class="fontno">入っていません</span><br><small>代わりに「' + esc(e.used) + "」で出ます</small>" }),
-          h("td", {}, e.ok ? null : h("a", { href: linkOf(e), target: "_blank", rel: "noopener", text: "入手先" }))));
+          h("td", {}, e.ok ? null : h("a", { class: "pbtn", href: linkOf(e), target: "_blank", rel: "noopener", text: "入手先" }))));
       }
       body.appendChild(tb);
     };

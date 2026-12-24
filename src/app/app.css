@@ -169,12 +169,12 @@ input[type=color]::-webkit-color-swatch-wrapper{padding:0;} input[type=color]::-
 .oitem img{width:44px; height:44px; object-fit:contain; background:#e9dfc8; border-radius:4px; cursor:pointer;}
 .oitem .on{background:none; border:0; text-align:left; min-height:44px; padding:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:15px;}
 .oitem .sel{height:42px; font-size:15px; padding-left:8px;} .oitem .b{min-height:42px; padding:0 9px;}
-.prev8{display:grid; grid-template-columns:repeat(8,1fr); gap:4px;} .prev8 button{height:42px; padding:0; border:0; border-radius:6px; background:var(--ctl); font:18px/1 var(--min);} .prev8 button:hover, .prev8 button.on{background:var(--ctl2); color:var(--gold);}
+.prev8{display:grid; grid-template-columns:repeat(6,1fr); gap:4px;} .prev8 button{height:42px; min-width:40px; padding:0; border:0; border-radius:6px; background:var(--ctl); font:18px/1 var(--min);} .prev8 button:hover, .prev8 button.on{background:var(--ctl2); color:var(--gold);}
 
 /* ---------- いちばん下 ---------- */
 #status{display:flex; align-items:center; gap:22px; padding:0 8px 0 16px; background:var(--panel); border-top:1px solid var(--line); font-size:15px; color:var(--sub); white-space:nowrap; min-width:0; overflow:hidden;}
 #status b{font-weight:400; color:var(--text); font-variant-numeric:tabular-nums;}
-#status .b{min-height:42px; padding:0 12px; color:var(--text);}
+#status .b{min-height:42px; min-width:44px; padding:0 12px; color:var(--text);}
 #status .z{display:flex; align-items:center; gap:2px;} #zoomPct{min-width:52px; text-align:center;}
 #stPlace{overflow:hidden; text-overflow:ellipsis;}
 
@@ -266,11 +266,11 @@ input[type=color]::-webkit-color-swatch-wrapper{padding:0;} input[type=color]::-
 .stc .go{display:flex; flex-direction:column; align-items:center; gap:8px; padding:12px 10px 10px; border:0; background:none; width:100%; text-align:center; flex:1; border-radius:8px;}
 .stc .pv{height:186px; display:flex; align-items:center; justify-content:center; color:var(--sub);} .stc .pv img, .stc .pv canvas{max-width:138px; max-height:184px; box-shadow:0 3px 10px rgba(0,0,0,.5);}
 .stc .go b{font-weight:700; line-height:1.4; overflow-wrap:anywhere;} .stc .go small{color:var(--sub); font-size:14px; line-height:1.45;}
-.stc .more{position:absolute; right:4px; top:4px; min-height:42px; padding:0 9px; background:rgba(35,28,23,.86);}
+.stc .more{position:absolute; right:4px; top:4px; min-height:42px; min-width:42px; padding:0 9px; background:rgba(35,28,23,.86);}
 .start .foot{justify-content:space-between; align-items:center;}
 
 /* 小さめのボタン（世界設定・探す帯・一覧の中） */
-.pbtn{min-height:44px; padding:0 14px; display:inline-flex; align-items:center; justify-content:center; gap:8px; white-space:nowrap; background:var(--ctl); border:0; border-radius:6px; flex:0 0 auto;} .pbtn:hover{background:var(--ctl2);} .pbtn.icon{width:44px; padding:0;}
+a.pbtn{color:var(--text); text-decoration:none;} .pbtn{min-height:44px; padding:0 14px; display:inline-flex; align-items:center; justify-content:center; gap:8px; white-space:nowrap; background:var(--ctl); border:0; border-radius:6px; flex:0 0 auto;} .pbtn:hover{background:var(--ctl2);} .pbtn.icon{width:44px; padding:0;}
 
 /* ---------- 探す ---------- */
 ::highlight(grim-find){background-color:rgba(84,205,176,.38);} ::highlight(grim-find-cur){background-color:rgba(84,205,176,.85);}

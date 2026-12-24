@@ -147,7 +147,7 @@ const Hist = (() => {
     Bus.emit("dirty");
   }
   /* ここまでを 1 手として区切る。次の変更は、別の手になる */
-  function commit(){ if(Book.composing) return; write(); endLater.cancel(); groupAt = 0; H.before = null; }
+  function commit(){ if(Book.composing) return; if(H.obs && !H.suspended && H.obs.takeRecords().some(isReal)) note(); write(); endLater.cancel(); groupAt = 0; H.before = null; }
   function isReal(m){
     if(m.type !== "attributes") return true;
     if(LAYOUT_ATTRS.has(m.attributeName)) return false;
