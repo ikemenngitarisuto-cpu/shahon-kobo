@@ -167,8 +167,10 @@ const Gallery = (() => {
     function showPreview(){
       clearTimeout(prevT);
       prevT = setTimeout(() => {
-        const me = ++turn;
-        Gy.picture(pick, 250, { live: true, withType: withType.checked, way, age, sample, alive: () => me === turn && box.isConnected }).then(n => { if(me === turn) prev.replaceChildren(n); }, () => {});
+        const me = ++turn, wait = h("span", { class: "gl-wait", text: "描いています…" }), still = Mihon.still(pick.id, 250);
+        // 本物が描けるまで、前もって描いた絵を見せておく（いまの原稿・色違い・経年は、描けてから出る）
+        prev.replaceChildren(...[still, wait].filter(Boolean)); if(still) still.onerror = () => still.remove();
+        Gy.picture(pick, 250, { live: true, withType: withType.checked, way, age, sample, alive: () => me === turn && box.isConnected }).then(n => { if(me === turn) prev.replaceChildren(n); }, () => { if(me === turn) wait.remove(); });
       }, 90);
       info.innerHTML = "<h6>" + esc(pick.name) + "</h6><p>" + esc(pick.note || "") + '</p><div class="gl-fonts">' + fontsLine(pick) + "</div>";
       if(info.querySelector(".fontno")) info.appendChild(h("button", { class: "mbtn gl-fontbtn", text: "足りない字体と入手先", onclick: () => late.Fonts.open() }));

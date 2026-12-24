@@ -470,7 +470,7 @@ themeIntoS(THEME_MAP.parchment, true);
 
 /* 見本に使う文章 */
 const SAMPLE_HTML = `<h1>灰の書</h1>
-<p class="noindent"><span class="dropcap">A</span>第七の月、塩の港に霧が降りた。港の者はそれを息と呼び、内陸から来た者はそれを<span class="bouten">前触れ</span>と呼んだ。</p>
+<p class="noindent"><span class="dropcap">A</span>nno 1207、第七の月。塩の港に霧が降りた。港の者はそれを息と呼び、内陸から来た者はそれを<span class="bouten">前触れ</span>と呼んだ。</p>
 <p>灯台守の娘が最初に気づいた。海鳥が一羽も鳴かない朝だった。</p>
 <hr>
 <h2>塩の港にて</h2>
@@ -478,7 +478,7 @@ const SAMPLE_HTML = `<h1>灰の書</h1>
 <p>塩ではなかった。舐めると、遠い火の味がした。この書は、そこから先に見たものの記録である。</p>`;
 
 const SEED_TEXT = `<h1>灰　の　書</h1>
-<p class="noindent"><span class="dropcap">A</span>第七の月、塩の港に霧が降りた。港の者はそれを息と呼び、内陸から来た者はそれを<span class="bouten">前触れ</span>と呼んだ。どちらも正しかったのだと、後になって私は知ることになる。</p>
+<p class="noindent"><span class="dropcap">A</span>nno 1207、第七の月。塩の港に霧が降りた。港の者はそれを息と呼び、内陸から来た者はそれを<span class="bouten">前触れ</span>と呼んだ。どちらも正しかったのだと、後になって私は知ることになる。</p>
 <p>灯台守の娘が最初に気づいた。海鳥が一羽も鳴かない朝だった。彼女は父の記録簿の余白に、震える字でこう書き残している。</p>
 <blockquote><p>水平線が、少しだけ手前にある。</p></blockquote>
 <h2>塩の港にて</h2>

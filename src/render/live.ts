@@ -172,10 +172,12 @@ export function thingPicture(o: any, px: number, key?: string): Promise<string> 
 /** 層ごと：紙（枠と頭書きも）・字・置きもの。重ね直すと、1 枚で描いた絵に戻る。
     紙だけ → 字まで → 全部、の 3 枚を描き、前の 1 枚との違いから、その層の色と濃さを逆算する */
 export async function paintLayers(i: number, K: number): Promise<{ layer: "paper" | "text" | "objs"; canvas: HTMLCanvasElement }[]> {
-  const a = await paintPage(i, K, { layer: "paper" }), b = await paintPage(i, K, { layer: "text" }), c = await paintPage(i, K);
-  const text = peel(a, b), objs = peel(over(a, text), c);
+  const a = await paintPage(i, K, { layer: "paper" }), b = await paintPage(i, K, { layer: "text" }), text = peel(a, b), th = thingsOn(i, B.n);
+  // 判と書き込みは墨なので、紙との差から透ける 1 枚を作る。封蝋や添え物は、じかに透ける 1 枚へ描く（下の紙の枠が写らない）
+  const flat = th.stamps || th.paste || th.ink || th.aux || th.holes.length ? peel(over(a, text), await paintPage(i, K, { layer: "stamps" })) : blankLike(a), objs = th.relief ? over(flat, await paintPage(i, K, { layer: "top" })) : flat;
   return [{ layer: "paper", canvas: a }, { layer: "text", canvas: text }, { layer: "objs", canvas: objs }];
 }
+const blankLike = (a: HTMLCanvasElement) => { const c = document.createElement("canvas"); c.width = a.width; c.height = a.height; return c; };
 const px = (c: HTMLCanvasElement) => c.getContext("2d")!.getImageData(0, 0, c.width, c.height);
 const sheetOf = (d: ImageData) => { const c = document.createElement("canvas"); c.width = d.width; c.height = d.height; c.getContext("2d")!.putImageData(d, 0, 0); return c; };
 function over(a: HTMLCanvasElement, t: HTMLCanvasElement){ const c = document.createElement("canvas"); c.width = a.width; c.height = a.height; const g = c.getContext("2d")!; g.drawImage(a, 0, 0); g.drawImage(t, 0, 0); return c; }

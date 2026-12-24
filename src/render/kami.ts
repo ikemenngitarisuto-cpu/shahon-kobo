@@ -9,7 +9,7 @@ export type G2 = CanvasRenderingContext2D;
 /** 2D の画布に描く面。key が同じなら描き直さない */
 export interface Sheet2D { key: string; draw(g: G2, K: number): void; /** この画布に描く（画布の中の DOM を写すときは、その画布でないと写せない） */ canvas?: HTMLCanvasElement; }
 export interface Relief { prog: "wax" | "rib" | "wire" | "knob" | "flat"; U: Record<string, UVal>; /** 紙の上の範囲 */ box: [number, number, number, number]; crest?: { key: string; draw(g: G2, n: number): void }; }
-export interface PageJob {
+export interface PageJob { /** 紙を敷かず、封蝋や添え物だけを描く */ only?: boolean;
   W: number; H: number;
   kind: KindName; paper: { key: string; U: Record<string, UVal> };
   pattern?: { key: string; color(g: G2, K: number): void; height(g: G2, K: number): void } | null;
@@ -150,7 +150,7 @@ export class Kami {
     const A: Record<string, UVal> = { ...B, ...job.inkU, L: LL, LK, ts, P0, P1, TX: L.TX, SP: L.SP, SP1: L.SP1, SP2: L.SP2, PT: pt ? pt[0]! : N };
     X.run("geo", [GE], { ...A, EM: em ? em[1]! : N, emb: em ? 1 : 0 });
     X.run("comp", [CO], { ...A, GEO: GE, FM: fm ? fm[0]! : N, ST: st ? st[0]! : N, STB: st ? st[1]! : N, PRG: pr ? pr[0]! : N, AUX: em ? em[0]! : N, auxOn: em ? 1 : 0, ptOn: pt ? 1 : 0, fmOn: fm ? 1 : 0, stOn: st ? 1 : 0, prOn: job.prog ? job.prog.amount : 0, prMode: job.prog ? job.prog.mode : 0, hole: holes });
-    X.run("top", null, { ...B, L: LL, LK, COL: CO, OH: ob ? ob[0]! : N, OC: ob ? ob[1]! : N, OHB: ob ? ob[2]! : N, obOn: ob ? 1 : 0, flip: 1 });
+    X.run("top", null, { ...B, L: LL, LK, COL: CO, OH: ob ? ob[0]! : N, OC: ob ? ob[1]! : N, OHB: ob ? ob[2]! : N, obOn: ob ? 1 : 0, flip: 1, bare: job.only ? 1 : 0 });
     X.give(GE); X.give(CO);
     return { w, h };
   }

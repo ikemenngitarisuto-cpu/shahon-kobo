@@ -900,8 +900,8 @@ class Handler(BaseHTTPRequestHandler):
             html = (APP_DIR / INDEX).read_bytes()
             return self._send(200, html, "text/html; charset=utf-8", {"Content-Security-Policy": csp(html)})
         if path in ("/favicon.ico", "/icon.png"):
-            f = APP_DIR / ("写本工房.ico" if path == "/favicon.ico" else "写本工房_icon.png")
-            return self._send(200, f.read_bytes(), "image/x-icon" if path == "/favicon.ico" else "image/png") if f.exists() else self._send(404, b"", "text/plain")
+            f = next(iter(sorted(APP_DIR.glob("*.ico" if path == "/favicon.ico" else "*_icon.png"))), None)
+            return self._send(200, f.read_bytes(), "image/x-icon" if path == "/favicon.ico" else "image/png") if f else self._send(404, b"", "text/plain")
         m = re.fullmatch(r"/mihon/([a-z0-9]+)\.webp", path)
         if m:
             f = MIHON_DIR / (m.group(1) + ".webp")

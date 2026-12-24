@@ -5,10 +5,10 @@
   "description": "写本工房 — ファンタジー古書風の文書エディタ",
   "scripts": {
     "build": "node tools/build.js",
-    "check": "node tools/check.js",
+    "check": "tsc -p tsconfig.json",
     "test": "node tools/build.js && node test/run.js",
-    "accept": "node test/accept/run.js",
-    "catalog": "node tools/catalog.js",
+    "accept": "node test/run.js accept",
+    "mihon": "node tools/mihon.js",
     "dist": "node tools/build.js && python3 tools/dist.py"
   },
   "devDependencies": {

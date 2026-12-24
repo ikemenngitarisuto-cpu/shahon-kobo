@@ -95,15 +95,17 @@ void main(){
 }`;
 
 /* 置きもの（封蝋・帯・針金・鋲・紐・テープ）をのせ、画面の色に直す（絵 5 枚） */
-export const FS_TOP = HEAD + `out vec4 o; uniform sampler2D COL,OH,OC,OHB; uniform vec2 PS, TO, px; uniform vec3 LK, L; uniform float K, obOn, flip;
+export const FS_TOP = HEAD + `out vec4 o; uniform sampler2D COL,OH,OC,OHB; uniform vec2 PS, TO, px; uniform vec3 LK, L; uniform float K, obOn, flip, bare;
 ${NOISE}${ENV}
 void main(){
   vec2 q=vec2(uv.x, flip>.5?1.-uv.y:uv.y), u=q*PS+TO; vec4 c0=tx(COL,q); vec3 col=c0.rgb; float al=c0.a;
+  // bare：紙を敷かずに、物と影だけを透ける 1 枚にする（層ごとの書き出し）
+  if(bare>.5){ col=lin(vec3(.93,.90,.82)); al=0.; } vec4 only=vec4(0.);
   if(obOn>.5){
     vec4 w=tx(OH,q), b=tx(OHB,q); vec2 dir=-L.xy/L.z/PS;
     // 影：近くの物の浮き具合だけ、光の反対側へずらす
     vec4 far=tx(OHB,q-dir*3.); float hb=far.a>.01?far.r/far.a:(b.a>.01?b.r/b.a:0.), lift=1.1*pow(max(hb,0.),.6); float sA=tx(OHB,q-dir*lift).a, sB=tx(OHB,q-dir*lift*.33).a;
-    float dark=clamp(.50*sA+.34*sB,0.,.86)*smoothstep(.0,.9,lift); col*=1.-(1.-w.a)*dark*vec3(.92,1.,1.04);
+    float dark=clamp(.50*sA+.34*sB,0.,.86)*smoothstep(.0,.9,lift); col*=1.-(1.-w.a)*dark*vec3(.92,1.,1.04); only.a=1.-pow(max(1.-(1.-w.a)*dark,.0001),1./2.2);
     if(w.a>.003){ float mat=w.g/w.a, aux=w.b/w.a; vec4 oc=tx(OC,q); vec3 bc=lin(oc.rgb/max(oc.a,.003));
       vec2 g=vec2(tx(OH,q+vec2(px.x,0.)).r-tx(OH,q-vec2(px.x,0.)).r, tx(OH,q+vec2(0.,px.y)).r-tx(OH,q-vec2(0.,px.y)).r)*K*.5;
       vec3 c;
@@ -115,7 +117,8 @@ void main(){
       else if(mat<4.5){ vec3 n=normalize(vec3(-g*1.2,1.)); float d=max(dot(n,L),0.)/L.z; float tw=.72+.45*sin(aux*3.1); c=bc*(.32+.78*d)*tw; }
       else if(mat<5.5){ vec3 n=normalize(vec3(-g*1.1,1.)); vec3 R=reflect(vec3(0.,0.,-1.),n); c=mix(col*mix(vec3(1.),bc,.62), bc*.92, .30)+vec3(1.)*pow(max(dot(R,LK),0.),18.)*.10+(gn(u*vec2(2.2,.12))*.5+.2)*.012; }
       else { vec3 n=normalize(vec3(-g*.9,1.)); c=bc*(.42+.62*max(dot(n,L),0.)/L.z); }
-      col=mix(col,c,clamp(w.a,0.,1.)); al=max(al,w.a); } }
+      float wa=clamp(w.a,0.,1.); col=mix(col,c,wa); al=max(al,w.a); float sa=wa*(mat>4.5&&mat<5.5?.72:1.); only=vec4(clamp(srgb(c),0.,1.)*sa, sa+(1.-sa)*only.a); } }
+  if(bare>.5){ o=only; return; }
   vec3 oc=srgb(col); oc+=(h1(gl_FragCoord.xy)-.5)/255.; o=vec4(clamp(oc,0.,1.)*al,al);
 }`;
 
