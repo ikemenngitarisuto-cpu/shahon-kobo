@@ -51,6 +51,7 @@ MIHON_DIR = APP_DIR / "見本"
 CFG_PATH = DATA_DIR / "config.json"
 PREFS_PATH = DATA_DIR / "prefs.json"
 THEMES_PATH = DATA_DIR / "themes.json"
+BUNREI_PATH = DATA_DIR / "bunrei.json"
 LOCK_PATH = DATA_DIR / "launcher.json"
 THUMB_DIR = DATA_DIR / "縮小図"
 PROFILE_DIR = DATA_DIR / "window"
@@ -728,14 +729,24 @@ def api_prefs(q, body):
     return {"prefs": read_json(PREFS_PATH, {})}
 
 
+def keep_list(path, key, body):
+    """一覧を 1 つのファイルに持つ。中身が付いていれば書き、無ければ読む"""
+    if not body:
+        return {key: read_json(path, [])}
+    v = json.loads(body)
+    if not isinstance(v, list):
+        raise Refuse("一覧の形式が違います")
+    write_json(path, v)
+    return {}
+
+
 def api_themes(q, body):
-    if body:
-        v = json.loads(body)
-        if not isinstance(v, list):
-            raise Refuse("装いの形式が違います")
-        write_json(THEMES_PATH, v)
-        return {}
-    return {"themes": read_json(THEMES_PATH, [])}
+    return keep_list(THEMES_PATH, "themes", body)
+
+
+def api_bunrei(q, body):
+    """自分で残した文例"""
+    return keep_list(BUNREI_PATH, "bunrei", body)
 
 
 def disk_speed():

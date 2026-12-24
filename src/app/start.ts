@@ -31,10 +31,12 @@ function applyBunrei(b: Rei){
     bus.emit("loaded", null); UI.toast("文例「" + b.label + "」から始めます。「○○」は押すと丸ごと選べます");
   }, "始める");
 }
-const mine = async (): Promise<Rei[]> => { try{ return (await idb.get("myBunrei")) || []; }catch(e){ return []; } };
+/* 自分で残した文例。裏方のファイルに置く（ブラウザの中だと、番号が変わったときに見えなくなる） */
+const mine = async (): Promise<Rei[]> => { try{ return (Ura.on ? (await Ura.call("bunrei")).bunrei : await idb.get("myBunrei")) || []; }catch(e){ return []; } };
+const keepMine = async (L: Rei[]) => { if(Ura.on) await Ura.call("bunrei", {}, JSON.stringify(L)); else await idb.set("myBunrei", L); };
 async function saveAsBunrei(){
   const label = await UI.prompt("文例の名前", String(B.docTitle() || "わたしの文例").slice(0, 20), { hint: "いまの原稿（装丁・頭書きの欄・本文）を、文例として残します。開く画面の「文例から」に並びます。" }); if(!label) return;
-  const L = (await mine()).filter(x => x.label !== label); L.push({ id: "my:" + Date.now(), label, note: "自分で残した文例", theme: "", doc: Io.serialize() }); await idb.set("myBunrei", L); UI.toast("文例「" + label + "」を残しました");
+  const L = (await mine()).filter(x => x.label !== label); L.push({ id: "my:" + Date.now(), label, note: "自分で残した文例", theme: "", doc: Io.serialize() }); await keepMine(L); UI.toast("文例「" + label + "」を残しました");
 }
 
 /* ---------- 縮小図 ---------- */
@@ -60,7 +62,7 @@ async function show(opt: { tab?: string } = {}){
     tabs.replaceChildren(el("button", { class: "b primary", html: icon("plus", 21), onclick: fresh }, el("span", { text: "白紙から" })), ...([["docs", "原稿（" + docs.length + "）"], ["rei", "文例から（" + (BUNREI.length + my.length) + "）"], ...(gone.length ? [["gone", "消した原稿（" + gone.length + "）"]] : [])] as [string, string][]).map(([k, l]) => el("button", { class: "b" + (k === tab ? " on" : ""), text: l, onclick: () => { tab = k; paint(); } })), inp);
     if(tab === "docs"){ const L = docs.filter(d => !word || d.name.includes(word)); pane.replaceChildren(L.length ? el("div", { class: "stg" }, ...L.map(d => docTile(d, again))) : el("p", { class: "hint", text: word ? "その名前の原稿はありません。" : !Ura.on ? "起動.bat から開くと、原稿のフォルダの中身がここに並びます。" : "まだ原稿がありません。「白紙から」か「文例から」で始めてください。前の写本工房（4.2）の原稿は、下の「前の写本工房から持ってくる」で写せます。" })); }
     else if(tab === "gone") pane.replaceChildren(el("p", { class: "hint", text: "消した原稿は、原稿フォルダの「控え\\消した原稿」にあります。" }), el("div", { class: "stg" }, ...gone.filter(d => !word || d.name.includes(word)).map(d => tile(d.name, d.at.slice(5).replace("-", "/") + " に消した", el("span", { text: "元に戻す" }), async () => { try{ const r = await Ura.call("untrash", { file: d.file }); UI.toast("「" + r.name + "」を戻しました"); tab = "docs"; again(); }catch(e){ UI.toast((e as Error).message); } }))));
-    else { const g = el("div", { class: "stg" }); for(const b of (BUNREI as Rei[]).concat(my).filter(b => !word || (b.label + b.note).includes(word))){ const s = el("span"), t = THEMES.find((x: { id: string }) => x.id === b.theme); if(t) void G.picture(t, 138).then((n: Node) => s.replaceChildren(n), () => {}); else s.textContent = b.label.slice(0, 1); g.append(tile(b.label, b.note, s, () => { UI.closeSheet(); applyBunrei(b); })); } pane.replaceChildren(g); }
+    else { const g = el("div", { class: "stg" }); for(const b of (BUNREI as Rei[]).concat(my).filter(b => !word || (b.label + b.note).includes(word))){ const s = el("span"), t = THEMES.find((x: { id: string }) => x.id === b.theme); if(t) void G.picture(t, 138).then((n: Node) => s.replaceChildren(n), () => {}); else s.textContent = b.label.slice(0, 1); g.append(tile(b.label, b.note, s, () => { UI.closeSheet(); applyBunrei(b); }, b.doc ? m => UI.menu(m, [{ label: "この文例を消す", ic: "trash", run: () => UI.confirm("自分で残した文例「" + b.label + "」を消しますか？ これは元に戻せません。", async () => { try{ await keepMine((await mine()).filter(x => x.id !== b.id)); }catch(e){ UI.toast((e as Error).message); } again(); }, "消す", "やめる", again) }]) : undefined)); } pane.replaceChildren(g); }
   };
   inp.addEventListener("input", () => { word = inp.value.trim(); paint(); }); paint(); const never = el("input", { type: "checkbox", checked: prefs.get("startScreen", true) === false }) as HTMLInputElement; never.addEventListener("change", () => prefs.set("startScreen", !never.checked));
   UI.sheet(el("div", { class: "start" }, el("div", { class: "sthead" }, el("h4", { text: "写本工房" }), el("span", { class: "phint", text: "どこから始めますか" }), el("button", { class: "shx", title: "閉じる", html: icon("close", 21), onclick: () => UI.closeSheet() })), tabs, pane, el("div", { class: "foot" }, el("label", { class: "rchk" }, never, "起動したとき、この画面を出さない"), Ura.on ? el("button", { class: "mbtn", text: "前の写本工房から持ってくる…", onclick: () => bring() }) : null)), { width: "auto" });
