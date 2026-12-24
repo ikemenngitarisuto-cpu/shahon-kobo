@@ -84,19 +84,14 @@ const Gallery = (() => {
     return mini(t, w, opt.withType !== false, opt.way, opt.age, opt.sample);
   };
 
+  /* 入っていない字体だけを知らせる */
   function fontsLine(t){
-    const X = themeIntoS(t, true, JSON.parse(JSON.stringify(S)));
-    const out = [];
+    const X = themeIntoS(t, true, JSON.parse(JSON.stringify(S))), out = [];
     for(const [lab, stack] of [["和文", X.jp], ["欧文", X.lt], ["見出し", X.fh]]){
-      if(!stack) continue;
-      const want = stack.split(",")[0].replace(/"/g, "").trim();
-      const info = FONT_INFO[want];
-      const ok = fontAvail(want) || /Yu Mincho|Palatino/.test(want);
-      const used = firstFont(stack);
-      out.push("<div><b>" + lab + "</b>　" + esc(info ? info[0] : want) + (info ? '<span class="fontok">（' + esc(info[1]) + "）</span>" : "")
-        + (ok ? ' <span class="fontok">✓ 入っています</span>' : ' <span class="fontno">未導入 → いまは「' + esc(used) + "」で表示</span>") + "</div>");
+      if(!stack) continue; const want = stack.split(",")[0].replace(/"/g, "").trim(), info = FONT_INFO[want]; if(fontAvail(want) || /Yu Mincho|Palatino/.test(want)) continue;
+      out.push('<div><span class="fontno">' + lab + "の「" + esc(info ? info[0] : want) + "」が入っていません</span>（いまは " + esc(firstFont(stack)) + "）</div>");
     }
-    return out.join("");
+    return out.length ? "<div>" + out.join("") + "</div>" : "";
   }
   function allThemes(){ return THEMES.concat(MY_THEMES); }
   const favs = () => Prefs.get("favThemes", []);
@@ -134,10 +129,10 @@ const Gallery = (() => {
         h("div", { class: "gl-opt" },
           h("div", { class: "gl-optlab", text: "色違い" }), wayBox,
           h("div", { class: "gl-optlab", text: "経年" }), h("div", { class: "gl-age" }, ageIn, ageOut),
-          h("div", { class: "gl-optlab", text: "一部だけ借りる" }), h("div", { class: "gl-parts" }, ...[["紙だけ", "paper", "この装丁の紙と色だけを借りる"], ["枠だけ", "frame", "この装丁の枠・頭書き・脚だけを借りる"], ["字だけ", "type", "この装丁の字体と文字組みだけを借りる"]].map(([l, k, d]) => h("button", { class: "b", text: l, title: d, onclick: () => { UI.closeSheet(); borrow(pick, k, way); } })))),
+          h("div", { class: "gl-optlab", text: "一部だけ" }), h("div", { class: "gl-parts" }, ...[["紙だけ", "paper", "この装丁の紙と色だけを借りる"], ["枠だけ", "frame", "この装丁の枠・頭書き・脚だけを借りる"], ["字だけ", "type", "この装丁の字体と文字組みだけを借りる"]].map(([l, k, d]) => h("button", { class: "b", text: l, title: d, onclick: () => { UI.closeSheet(); borrow(pick, k, way); } })))),
         h("div", { class: "gl-actions" },
-          h("label", { class: "rchk" }, withType, "文字組みも着せ替える（字体・大きさ・余白・段組）"),
-          applyBtn, closeBtn)));
+          h("label", { class: "rchk" }, withType, "字体・大きさ・余白・段組も替える"),
+          h("div", { class: "gl-go" }, applyBtn, closeBtn))));
     const sample = docSample();
     // 絞り込みの札：明るい紙／暗い紙、1 段／2 段、頭書きあり、色違いあり
     const filt = new Set();
@@ -173,7 +168,7 @@ const Gallery = (() => {
         Gy.picture(pick, 250, { live: true, withType: withType.checked, way, age, sample, alive: () => me === turn && box.isConnected }).then(n => { if(me === turn) prev.replaceChildren(n); }, () => { if(me === turn) wait.remove(); });
       }, 90);
       info.innerHTML = "<h6>" + esc(pick.name) + "</h6><p>" + esc(pick.note || "") + '</p><div class="gl-fonts">' + fontsLine(pick) + "</div>";
-      if(info.querySelector(".fontno")) info.appendChild(h("button", { class: "mbtn gl-fontbtn", text: "足りない字体と入手先", onclick: () => late.Fonts.open() }));
+      if(info.querySelector(".fontno")) info.querySelector(".gl-fonts").appendChild(h("button", { class: "mbtn gl-fontbtn", text: "入手先を見る", onclick: () => late.Fonts.open() }));
       cards.forEach((c, id) => c.classList.toggle("sel", id === pick.id));
       // 色違いの札
       wayBox.innerHTML = "";

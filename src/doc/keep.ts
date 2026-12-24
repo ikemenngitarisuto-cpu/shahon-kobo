@@ -51,7 +51,7 @@ class KeepImpl {
   /** 新しい帳に替える */
   begin(first: Line[], name = ""){ const c = new Cho(this, first); c.want = name; this.swap(c); }
   /** 開いた原稿の帳に替える */
-  attach(info: { doc: number; name: string; place: string }, last: number){ const c = new Cho(this, null); c.doc = info.doc; c.name = info.name; c.place = info.place; c.n = last; this.swap(c); }
+  attach(info: { doc: number; name: string; place: string; at?: string }, last: number){ const c = new Cho(this, null); c.doc = info.doc; if(info.at) c.at = new Date(info.at.replace(" ", "T")); c.name = info.name; c.place = info.place; c.n = last; this.swap(c); }
   private swap(c: Cho){ if(this.cur.rows.length) this.old.push(this.cur); this.cur = c; this.tell(c); bus.emit("name", this.title); }
   /** 画面に出す名前。まだ名前を付けていなければ空 */
   get title(){ const n = this.cur.name || this.cur.want; return n.startsWith("名前のない原稿") ? "" : n; }

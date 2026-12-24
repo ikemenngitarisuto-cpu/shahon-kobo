@@ -81,7 +81,7 @@ async function boot(){ if(prefs.get("startScreen", true) !== false) await show()
 /* 「○○」は、押すと丸ごと選ぶ */
 function initPlaceholders(){
   (B.flow as El).addEventListener("click", e => { if(e.detail > 1) return; const s = getSelection(); if(!s || !s.isCollapsed || !s.anchorNode || s.anchorNode.nodeType !== 3) return; const t = s.anchorNode.nodeValue!, o = s.anchorOffset; let a = o, b = o; while(a > 0 && t[a - 1] === "○") a--; while(b < t.length && t[b] === "○") b++; if(b - a >= 2){ const r = document.createRange(); r.setStart(s.anchorNode, a); r.setEnd(s.anchorNode, b); s.removeAllRanges(); s.addRange(r); } });
-  bus.on("keep", (s: string) => { if(s === "kept") thumbSoon(); });
+  bus.on("keep", (s: string) => { if(s === "kept") thumbSoon(); }); bus.on("loaded", () => { if(Keep.cur.doc) thumbSoon(); });
 }
 export const Start = { show, boot, backups, bring, remember, applyBunrei, saveAsBunrei, initPlaceholders };
 Object.assign(late, { Start });

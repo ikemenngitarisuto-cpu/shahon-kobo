@@ -510,7 +510,7 @@ const Book = (() => {
   }
   function fitZoom(){
     const mode = Prefs.get("zoomMode", "page");
-    const dw = B.desk.clientWidth - 64, dh = B.desk.clientHeight - 48;
+    const dw = B.desk.clientWidth - 64, dh = B.desk.clientHeight - 58;
     let z = Prefs.get("zoom", 1);
     if(mode === "width") z = Math.min(1.25, dw / S.w);
     else if(mode === "page") z = Math.min(dw / S.w, dh / S.h);
