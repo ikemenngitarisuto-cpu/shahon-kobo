@@ -1,0 +1,50 @@
+<div id="app">
+  <header id="top">
+    <button class="b ic-only" id="menuBtn" data-cmd="menu" data-ic="menu" title="メニュー"></button>
+    <input id="docName" placeholder="名前のない原稿" spellcheck="false" autocomplete="off" title="原稿の名前（ファイルの名前にもなります）">
+    <button class="b kept" id="kept" data-cmd="keptInfo"></button>
+    <span class="grow"></span>
+    <button class="b lab" data-cmd="undo" data-ic="undo" id="qUndo" title="元に戻す（Ctrl+Z）"><span>元に戻す</span></button>
+    <button class="b lab" data-cmd="redo" data-ic="redo" id="qRedo" title="やり直す（Ctrl+Y）"><span>やり直す</span></button>
+    <span class="grow"></span>
+    <button class="b lab" data-cmd="find" data-ic="search" title="探す・置き換える（Ctrl+F）"><span>探す</span></button>
+    <button class="b lab" data-cmd="gallery" data-ic="gallery" title="装丁を見比べて選ぶ"><span>見本棚</span></button>
+    <button class="b primary lab" data-cmd="output" data-ic="exPage" title="絵にして書き出す（Ctrl+E で、いまの丁をすぐに）"><span>書き出す</span></button>
+  </header>
+  <div id="strip"></div>
+
+  <main id="main">
+    <nav id="rail">
+      <div class="seg" id="railSeg"><button data-v="pages" class="on">丁</button><button data-v="heads">見出し</button></div>
+      <div id="pagelist"></div>
+    </nav>
+    <section id="desk">
+      <div id="fit">
+        <div class="book" id="book">
+          <div id="sheets"></div>
+          <div class="pg-free pg-obj back" id="objBack"></div>
+          <div class="pg-free back" id="freeBack"></div>
+          <div class="flow" id="flow" contenteditable="true" spellcheck="false"></div>
+          <div class="pg-free front" id="freeFront"></div>
+          <div class="pg-free pg-obj front" id="objFront"></div>
+          <div class="pg-over" id="over"></div>
+        </div>
+        <div id="ui"></div>
+      </div>
+      <div id="wait"><div class="spin"></div><span>紙を用意しています…</span></div>
+    </section>
+    <aside id="panel"></aside>
+  </main>
+
+  <footer id="status">
+    <span id="stPage"></span><span id="stChars"></span><span id="stPlace"></span>
+    <span class="grow"></span>
+    <span class="z"><button class="b" data-cmd="zoomOut" title="縮小">－</button><b id="zoomPct">100%</b><button class="b" data-cmd="zoomIn" title="拡大（Ctrl＋ホイールでも変わります）">＋</button>
+      <button class="b" data-cmd="fitPage" data-ic="fit" title="1 丁を全部見せる"><span>全体</span></button><button class="b" data-cmd="fitWidth" title="紙の幅に合わせる"><span>幅</span></button></span>
+  </footer>
+</div>
+
+<div id="veil"><div id="modal" class="modal" role="dialog"></div></div>
+<div id="pop" class="pop"></div>
+<div id="toast" role="status"></div>
+<div id="busy"><div class="busybox"><div class="spin"></div><span id="busyMsg">処理しています…</span><div class="bar"><i id="busyBar"></i></div><button class="mbtn" id="busyStop" style="display:none">やめる</button></div></div>

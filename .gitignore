@@ -6,3 +6,4 @@ __pycache__/
 test/golden/actual/
 test/golden/v3/
 test/golden/report.html
+tools/icon/out/

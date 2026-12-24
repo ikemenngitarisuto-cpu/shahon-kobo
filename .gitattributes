@@ -1,0 +1,5 @@
+*.bat -text
+*.ico binary
+*.png binary
+*.webp binary
+*.ttf binary
