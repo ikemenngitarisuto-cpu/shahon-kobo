@@ -23,13 +23,18 @@ const Book = (() => {
     const k = ch + font; if(!inks.has(k)){ inkCx = inkCx || document.createElement("canvas").getContext("2d"); inkCx.font = "200px serif"; inkCx.font = "200px " + font; const m = inkCx.measureText(ch); inks.set(k, { a: m.actualBoundingBoxAscent / 200, d: Math.max(0, m.actualBoundingBoxDescent / 200), l: m.actualBoundingBoxLeft / 200, r: m.actualBoundingBoxRight / 200, w: m.width / 200 }); }
     return inks.get(k);
   }
+  /* 字体が名乗る大文字の背。text-box の刈り込みは、これを字の頭とみなす。ひげ文字などでは、実際の字の背と大きく違う */
+  function capOf(font){
+    const k = "cap " + font; if(!inks.has(k)){ const d = document.createElement("div"); d.textContent = "H"; d.style.cssText = "position:absolute;visibility:hidden;font-size:200px;line-height:1;width:max-content;text-box:trim-both cap alphabetic"; d.style.fontFamily = font; document.body.append(d); const h = parseFloat(getComputedStyle(d).height) / 200; d.remove(); inks.set(k, h > 0 && h < 2 ? h : .7); }
+    return inks.get(k);
+  }
   Bus.on("fonts", () => inks.clear());
   /* 欧字の頭文字の大きさ（3 行分の高さを 1 として）と、右の空き・横のずらし・上の空き。Q のように尾の長い字は、尾まで含めて収める */
   const BOXED = new Set(["boxed", "gilded", "ornate", "knot", "floral", "deco", "nouveau", "carved", "seal"]);
   function fitInitial(ch){
-    const m = inkOf(S.lt, ch), H = inkOf(S.lt, "H").a, cap = H > .4 && H < 1 ? H : .68, tail = m.d > .12, all = tail ? m.a + m.d : cap;
-    if(!BOXED.has(S.dropcap)) return { ic: 1 / all, ir: Math.max(0, m.r - m.w), ix: 0, iy: 0 };
-    const k = Math.min((tail ? .72 : .62) / all, .78 / Math.max(.1, m.l + m.r)); return { ic: k, ir: 0, ix: m.w - m.r + m.l, iy: (1 - k * all) / 2 };
+    const m = inkOf(S.lt, ch), H = inkOf(S.lt, "H").a, cap = H > .4 && H < 1 ? H : .68, tail = m.d > .12, top = tail || Math.abs(m.a - cap) > .08 ? m.a : cap, all = top + (tail ? m.d : 0), off = top - capOf(S.lt);
+    if(!BOXED.has(S.dropcap)) return { ic: 1 / all, ir: Math.max(0, m.r - m.w), ix: 0, iy: off / all };
+    const k = Math.min((tail ? .72 : .62) / all, .78 / Math.max(.1, m.l + m.r)); return { ic: k, ir: 0, ix: m.w - m.r + m.l, iy: Math.max(0, (1 - k * all) / 2 + k * off) };
   }
   function quoteCSS(s){ return '"' + String(s == null ? "" : s).replace(/\\/g, "\\\\").replace(/"/g, '\\"') + '"'; }
   /* 経年を通した紙（age 1 は装丁のまま） */
@@ -454,18 +459,26 @@ const Book = (() => {
     for(let i = L.length - 1; i >= 0 && left; i--) for(let k = L[i].nodeValue.length - 1; k >= 0 && left; k--){ if(/\s/.test(L[i].nodeValue[k])) continue; r.setStart(L[i], k); r.setEnd(L[i], k + 1); const b = r.getBoundingClientRect(); at.push(b); left--; }
     return at.length === 3 && Math.abs(at[2].bottom - at[0].bottom) > at[0].height * .8;
   };
+  /* text-wrap: pretty が効かない段落（頭文字・傍点・黒塗り・ルビを含むもの）。字間をわずかに動かして合わせる */
+  const HARD = ":scope > p:has(.dropcap, .bouten, .redact, ruby)";
   const TIDY = ["data-ic", "data-ir", "data-ix", "data-iy", "data-tk"];
   function untidy(box){ box.querySelectorAll("[data-ic], [data-tk]").forEach(e => { for(const a of TIDY) e.removeAttribute(a); }); }
+  /* 頭文字の大きさを字に合わせる。最後の行が 1〜2 字だけになるのを防ぐ */
   function tidy(){
-    const on = S.k5 && !B.vert && S.dropcap !== "none"; if(!on){ untidy(B.flow); return; }
-    let soon = false; const cb = Date.now() - (B.lastInputAt || 0) < 2500 ? caretBlock() : null;
+    if(!S.k5 || B.vert){ untidy(B.flow); return; }
     for(const d of B.flow.querySelectorAll(":scope > p > .dropcap")){
-      const c = d.textContent.trim(), p = d.parentElement, f = LATIN.test(c) ? fitInitial(c) : null; for(const a of ["ic", "ir", "ix", "iy"]){ const v = f && f[a] ? f[a].toFixed(3) : null; if(d.getAttribute("data-" + a) !== v) v == null ? d.removeAttribute("data-" + a) : d.setAttribute("data-" + a, v); }
-      const key = [p.textContent, S.w, S.mx, S.cols, S.fs, S.ls, S.lh, S.jp, S.lt, S.dropcap, p.className].join("|"); if(tuned.get(p) === key) continue; if(p === cb){ soon = true; continue; }
-      p.removeAttribute("data-tk"); if(lonely(p)){ let ok = false; for(const t of ["1", "2", "3", "4"]){ p.setAttribute("data-tk", t); if(!lonely(p)){ ok = true; break; } } if(!ok) p.removeAttribute("data-tk"); } tuned.set(p, key);
+      const c = d.textContent.trim(), f = S.dropcap !== "none" && LATIN.test(c) ? fitInitial(c) : null;
+      for(const a of ["ic", "ir", "ix", "iy"]){ const v = f && f[a] ? f[a].toFixed(3) : null; if(d.getAttribute("data-" + a) !== v) v == null ? d.removeAttribute("data-" + a) : d.setAttribute("data-" + a, v); }
     }
-    B.flow.querySelectorAll(":scope > p[data-tk]").forEach(p => { if(!p.querySelector(":scope > .dropcap")) p.removeAttribute("data-tk"); });
-    if(soon) requestLayout(2600);
+    // 打っている間は触らない（字が動いて気になるので）。手が止まってから、まとめて量る
+    if(Date.now() - (B.lastInputAt || 0) < 2500){ if(B.flow.querySelector(HARD)) requestLayout(2600); return; }
+    const set = [S.w, S.mx, S.cols, S.fs, S.ls, S.lh, S.jp, S.lt, S.dropcap].join("|"), L = [];
+    for(const p of B.flow.querySelectorAll(HARD)){ const key = p.innerHTML + set + p.className + (p.getAttribute("style") || ""); if(tuned.get(p) === key) continue; tuned.set(p, key); L.push(p); }
+    B.flow.querySelectorAll(":scope > p[data-tk]").forEach(p => { if(!p.matches(".flow > :has(.dropcap, .bouten, .redact, ruby)")) p.removeAttribute("data-tk"); });
+    if(!L.length) return;
+    L.forEach(p => p.removeAttribute("data-tk")); let left = L.filter(lonely);
+    for(const t of ["1", "2", "3", "4"]){ if(!left.length) break; left.forEach(p => p.setAttribute("data-tk", t)); left = left.filter(lonely); }
+    left.forEach(p => p.removeAttribute("data-tk"));
   }
 
   /* ---------- 組版の一巡 ---------- */

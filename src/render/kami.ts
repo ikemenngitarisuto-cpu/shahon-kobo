@@ -113,7 +113,8 @@ export class Kami {
       let pat = N, hm = N; const p = job.pattern;
       if(p){
         const g = this.ctx("pat", w, h, v); g.save(); p.color(g, K); g.restore(); pat = X.send(X.tex(w, h, "rgba8"), g.canvas);
-        const q = this.ctx("pat", w, h, v); q.save(); q.setTransform(1, 0, 0, 1, 0, 0); q.fillStyle = "rgb(128,0,0)"; q.fillRect(0, 0, w, h); q.restore(); q.save(); p.height(q, K); q.restore(); hm = X.send(X.tex(w, h, "rgba8"), q.canvas);
+        // 高さは、色とは別の画布に描く。同じ画布を続けて送ると、前の絵がそのまま届くブラウザがある（Chromium 148 で確かめた）
+        const q = this.ctx("patH", w, h, v); q.save(); q.setTransform(1, 0, 0, 1, 0, 0); q.fillStyle = "rgb(128,0,0)"; q.fillRect(0, 0, w, h); q.restore(); q.save(); p.height(q, K); q.restore(); hm = X.send(X.tex(w, h, "rgba8"), q.canvas);
       }
       const a = X.tex(w, h), b = X.tex(w, h, "rgba8");
       X.run("p:" + job.kind, [a, b], { ...B, ...job.paper.U, PAT: pat, HM: hm, patOn: p ? 1 : 0 });

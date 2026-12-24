@@ -53,12 +53,12 @@ void main(){
   vec3 ic=lin(tc); float Lc=lumi(ic), Lp=max(lumi(alb),.002), mx=max(tc.r,max(tc.g,tc.b)), mn=min(tc.r,min(tc.g,tc.b)), sat=(mx-mn)/max(mx,.001);
   float opq=max(smoothstep(.95,1.5,Lc/Lp), smoothstep(.45,.75,sat)*smoothstep(.010,.05,Lc))*smoothstep(.03,.14,length(tc-paperC));
   float load=1.+vary*(-.07+.34*fbm(s/46.,3)+.16*gn(s/9.));
-  if(typed>0.){ vec2 ce=floor((u-org)/cell); float hc=h1(ce+5.); load=mix(load,.66+.52*hc+.30*gn(s/3.),typed); }
+  if(typed>0.){ vec2 ce=floor((u-org)/cell); float hc=h1(ce+5.); vec2 d3=3.2/PS; float sol=max(s2.r,max(max(tx(SP2,q+vec2(d3.x,0.)).r,tx(SP2,q-vec2(d3.x,0.)).r),max(tx(SP2,q+vec2(0.,d3.y)).r,tx(SP2,q-vec2(0.,d3.y)).r))); load=mix(load,.66+.52*hc+.30*gn(s/3.),typed*(1.-smoothstep(.78,.96,sol))); }   // ベタ（帯や枠）には、1 字ごとの濃さを付けない
   float poolA=clamp((ink-s1.r)*2.2,0.,1.)*pool;
   float dry=smoothstep(.62,.95,p0.g+.25*gn(s*.8))*.30*dryK; if(wearK>0.) dry=max(dry, smoothstep(.10,.42,fbm(s/6.,4)+.6*fbm(s/58.,3)+wearK*.35-.18)*wearK*1.5);
   if(grainK>0.){ float wg=.5+gn(vec2(s.x/26.+fbm(s/40.,2)*1.5,s.y/1.15))*.9+gn(s*1.4)*.25; dry=max(dry,smoothstep(.60,.95,wg)*grainK); }
   if(dots>0.){ float dn=gn(s*2.1)*.9+gn(s*3.7)*.6*smoothstep(1.,3.,K); dry=max(dry,smoothstep(.16,.52,dn)*dots); }
-  float D=(ink*(load*(1.-dry)+.34*poolA) + halo*s2.r*(1.-ink))*gain; if(engr>0.) D=mix(D,(s1.r*.62+.20*s2.r)*gain,engr);
+  float D=(ink*(load*(1.-dry)+.34*poolA+.16) + halo*s2.r*(1.-ink))*gain; if(engr>0.) D=mix(D,(max(s1.r,ink*.92)*.80+.16*s2.r)*gain,engr);
   vec3 kI=-log(clamp(ic/max(lin(paperC),.02),.004,1.)); if(ink<.02) kI=-log(max(haloC,.004));
   if(carb>0.){ float cb=tx(SP1,q-vec2(.8,.6)/PS).r; col*=exp(log(max(carbC,.004))*cb*(1.-ink)*.95*carb); }
   if(runK>0.){ float rn=0.; for(int i=1;i<=7;i++){ float d=float(i); rn+=tx(SP1,q-vec2(gn(s*.4+d)*.7,d*(1.1+.8*vn(s/9.)))/PS).r*exp(-d*.42); } col*=exp(-kI*rn*.21*runK); }
@@ -72,7 +72,7 @@ void main(){
   col*=mix(vec3(1.),vec3(.36,.27,.20),smoothstep(mix(.10,.05,thin),mix(.42,.34,thin),g1)*(1.-G)*(.62+.30*thin*lite));
   col*=sh;
   // ---- 地の照り（革・石・鉄・絹・蝋） ----
-  if(sheen>.004||glossK>0.){ float g=sheen*(1.-.6*ink)+glossK; vec3 Rg=reflect(vec3(0.,0.,-1.),N); vec3 Eg=env(Rg); float hl=pow(max(dot(Rg,LK),0.),22.); if(metal>.5) col=mix(col, alb*(Eg*1.9+.10)+col*.25, .80*min(sheen,1.)*(1.-ink)*(1.-.6*s1.r)); else col+=g*(Eg*.035+vec3(1.,.95,.88)*hl*.16)*(1.-.7*shd); }
+  if(sheen>.004||glossK>0.){ float g=sheen*(1.-.6*ink)+glossK*(1.-.8*ink); vec3 Rg=reflect(vec3(0.,0.,-1.),N); vec3 Eg=env(Rg); float hl=pow(max(dot(Rg,LK),0.),22.); if(metal>.5) col=mix(col, alb*(Eg*1.9+.10)+col*.25, .80*min(sheen,1.)*(1.-ink)*(1.-.6*s1.r)); else col+=g*(Eg*.035+vec3(1.,.95,.88)*hl*.16)*(1.-.7*shd); }
   // ---- 光る字 ----
   if(glow>0.){ float gl=.62*s1.r+.9*s2.r; vec3 gc=glowC; col+=gc*glow*(.10*s1.r+.34*s2.r*(1.-ink*.6)); col=mix(col, ic*1.05+gc*.30, ink*glow*.85); col+=gc*gl*glow*.05; }
   // ---- 金 ----

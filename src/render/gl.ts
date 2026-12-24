@@ -14,6 +14,7 @@ const VS = `#version 300 es
 in vec2 a; out vec2 uv; uniform vec4 BX;
 void main(){ uv = a*.5+.5; vec2 p = mix(BX.xy, BX.zw, uv); uv = p; gl_Position = vec4(p*2.-1., 0., 1.); }`;
 
+const OLD = !("drawElementImage" in CanvasRenderingContext2D.prototype);
 export class GX {
   readonly gl: WebGL2RenderingContext;
   readonly canvas: HTMLCanvasElement;
@@ -115,6 +116,8 @@ export class GX {
   /** 画布の中身を面へ送る（上が v=0） */
   send(t: Tex, src: TexImageSource, premul = true){
     const gl = this.gl;
+    // 156 までのブラウザには、描いた直後の画布を送ると前の絵が届くものがある（148 で確かめた）。画素を 1 つ読んで、書き終わるのを待つ
+    if(OLD && src instanceof HTMLCanvasElement) src.getContext("2d")?.getImageData(0, 0, 1, 1);
     gl.bindTexture(gl.TEXTURE_2D, t);
     gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
     gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, premul);

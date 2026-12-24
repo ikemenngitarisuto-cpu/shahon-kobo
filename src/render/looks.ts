@@ -76,6 +76,8 @@ export function inkLook(X: TextLook, kind: KindName, amb: number, org: [number, 
   if(kind === "leather"){ k.tool = .9; k.halo = 0; }
   if(kind === "clay" || kind === "wax"){ k.engr = 1; k.gain = Math.min(k.gain, .62); }
   if(kind === "metal" || kind === "stone") k.engr = Math.max(k.engr, X.inkfx === "engrave" ? .8 : 0);
+  // 藍や深緑のように黒まで行かない墨は、にじませると薄まって読みにくい。そのぶん、わずかに太らせて濃くする（白抜きの字には掛けない）
+  if(X.ink.startsWith("#") && !k.engr && !goldInk){ const l = lum(X.ink) as number, st = (a: number, b: number) => { const t = Math.min(1, Math.max(0, (l - a) / (b - a))); return t * t * (3 - 2 * t); }, w = st(.024, .045) * (1 - st(.2, .32)); k.fat += .06 * w; k.gain *= 1 + .06 * w; }
   const gut = X.gutter == null ? .3 : X.gutter, metal = L5.metal || "#ffcc66";
   const U: Record<string, UVal> = { ...k, amb, goldF: rgb(metal), glowC: rgb(X.glow || X.accent), haloC: rgb(X.inkfx === "glow" ? "#ffffff" : mix(X.ink.startsWith("#") ? X.ink : "#3a2c1c", "#7a5230", .35)), carbC: rgb("#4a5a9a"), cell: [Math.max(4, X.fs * (1 + X.ls)), Math.max(6, X.fs * X.lh)], org, gutL: side === "r" ? gut : 0, gutR: side === "l" ? gut : 0, metal: kind === "metal" ? 1 : 0, glossK: gloss, wearK: Math.min(1, (X.wear || 0) * 2) };
   return { U, gold, key: JSON.stringify(U) };

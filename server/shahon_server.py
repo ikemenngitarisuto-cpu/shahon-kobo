@@ -38,7 +38,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 APP_NAME = "写本工房"
-VERSION = "5.0.0-trial.1"
+VERSION = "5.0.0-trial.2"
 APP_DIR = Path(__file__).resolve().parent
 INDEX = "shahon.html"
 PORT = 47325
