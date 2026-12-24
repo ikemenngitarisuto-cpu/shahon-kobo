@@ -16,6 +16,7 @@ PC のフォルダにつなぎます。Python の標準部品だけで動きま�
 """
 
 import base64
+import gc
 import hashlib
 import json
 import mimetypes
@@ -38,7 +39,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 APP_NAME = "写本工房"
-VERSION = "5.0.0-trial.2"
+VERSION = "5.0.0-trial.3"
 APP_DIR = Path(__file__).resolve().parent
 INDEX = "shahon.html"
 PORT = 47325
@@ -112,8 +113,12 @@ def stubborn(fn):
             time.sleep(.05 * (i + 1))
 
 
+WRITE_LOCK = threading.Lock()
+
+
 def write_json(path, obj):
-    replace_safe(path, json.dumps(obj, ensure_ascii=False, indent=1).encode("utf-8"))
+    with WRITE_LOCK:                           # 同じファイルを 2 か所から同時に書くと、別名のファイルを取り合う
+        replace_safe(path, json.dumps(obj, ensure_ascii=False, indent=1).encode("utf-8"))
 
 
 def load_config():
@@ -282,7 +287,7 @@ def api_open(q, body):
     p = doc_path(name, ext)
     if not p.exists():
         raise Refuse("原稿が見つかりません：" + p.name)
-    data = p.read_bytes()
+    data = stubborn(p.read_bytes)
     if ext == ".json":
         return {"name": p.stem, "ext": ext, "place": str(p)}, data
     cut = False
@@ -291,10 +296,7 @@ def api_open(q, body):
         cut = True
         if keep:
             data = data[:keep]
-            with open(p, "r+b") as fp:
-                fp.truncate(keep)
-                fp.flush()
-                os.fsync(fp.fileno())
+            cut_to(p, keep)
     i = register(p, data)
     return dict(info_of(i), cut=cut), data
 
@@ -323,6 +325,18 @@ def api_create(q, body):
     return info_of(i)
 
 
+def cut_to(path, size):
+    """size より後ろを切り落とす"""
+    try:
+        if path.stat().st_size > size:
+            with open(path, "r+b") as fp:
+                fp.truncate(size)
+                fp.flush()
+                os.fsync(fp.fileno())
+    except OSError:
+        pass
+
+
 def append_to(d: Doc, body: bytes):
     with d.lock:
         if not d.same():
@@ -341,14 +355,14 @@ def append_to(d: Doc, body: bytes):
         size, add = d.size, b"\n".join(fresh) + b"\n"
 
         def go():
-            with open(d.path, "ab") as fp:
-                try:
+            try:
+                with open(d.path, "ab") as fp:
                     fp.write(add)
                     fp.flush()
                     os.fsync(fp.fileno())
-                except OSError:
-                    fp.truncate(size)          # 途中までしか書けなかったら、書く前の姿へ戻す
-                    raise
+            except OSError:
+                cut_to(d.path, size)           # 途中までしか書けなかったら、書く前の姿へ戻す
+                raise
         stubborn(go)
         d.last_n, d.crc = last, zlib.crc32(add, d.crc)
         d.mark()
@@ -621,7 +635,13 @@ def api_fonts(q, body):
 
 
 # ---------- フォルダを選ぶ・開く ----------
+ASK_LOCK = threading.Lock()
+
+
 def ask_dir(title):
+    if not ASK_LOCK.acquire(blocking=False):
+        raise Refuse("フォルダを選ぶ窓が、もう開いています。ほかの窓の後ろに隠れているかもしれません")
+    root = None
     try:
         import tkinter as tk
         from tkinter import filedialog
@@ -633,6 +653,10 @@ def ask_dir(title):
         return d or ""
     except Exception:
         return ""
+    finally:
+        root = None
+        gc.collect()                           # 窓の後片付けは、開いた糸の中で済ませる（ほかの糸で片付くと、Python ごと落ちることがある）
+        ASK_LOCK.release()
 
 
 def api_pick(q, body):
@@ -651,21 +675,21 @@ def api_pick(q, body):
 
 
 def bring_from(old: Path):
-    """前の写本工房（4.2）のフォルダから、原稿・下書き・装い・字体を写す。前のフォルダは読むだけ"""
+    """前の写本工房（4.2 と、前の試し版）のフォルダから、原稿・下書き・装い・文例・字体を写す。前のフォルダは読むだけ"""
     if not (old / "data").is_dir() and not (old / "原稿").is_dir():
-        raise Refuse("写本工房のフォルダではないようです。grimoire_launcher.py のあるフォルダを選んでください")
+        raise Refuse("写本工房のフォルダではないようです。起動.bat のあるフォルダを選んでください")
     if old.resolve() == APP_DIR:
         raise Refuse("それは、いま開いている写本工房のフォルダです")
-    n = {"原稿": 0, "下書き": 0, "装い": 0, "字体": 0}
+    n = {"原稿": 0, "下書き": 0, "装い": 0, "文例": 0, "字体": 0}
     cfg = read_json(old / "data" / "config.json", {})
     src = Path(cfg.get("manuscript_dir") or old / "原稿")
     if not src.is_dir():
         src = old / "原稿"
-    for p in sorted(src.glob("*.json")) if src.is_dir() else []:
-        t = ms_dir() / p.name
-        if not t.exists() and not t.with_suffix(".shahon").exists():
-            shutil.copy2(p, t)
-            n["原稿"] += 1
+    have = {p.stem.lower() for p in ms_dir().iterdir() if p.suffix in DOC_EXT}
+    names = [p for p in sorted(src.iterdir()) if p.is_file() and p.suffix in DOC_EXT and p.stem.lower() not in have] if src.is_dir() else []
+    for p in names:                            # 同じ名前の .json（前の形）と .shahon（その続き）は、両方とも写す
+        shutil.copy2(p, ms_dir() / p.name)
+    n["原稿"] = len({p.stem for p in names})
     auto = old / "data" / "autosave"
     for p in sorted(auto.glob("*.json")) if auto.is_dir() else []:
         ms = src / p.name
@@ -676,14 +700,15 @@ def bring_from(old: Path):
         if not t.exists() and not t.with_suffix(".shahon").exists():
             shutil.copy2(p, t)
             n["下書き"] += 1
-    th = read_json(old / "data" / "themes.json", [])
-    if isinstance(th, list) and th:
-        mine = read_json(THEMES_PATH, [])
-        have = {json.dumps(x, sort_keys=True) for x in mine}
-        fresh = [x for x in th if json.dumps(x, sort_keys=True) not in have]
-        if fresh:
-            write_json(THEMES_PATH, mine + fresh)
-            n["装い"] = len(fresh)
+    for path, what in ((THEMES_PATH, "装い"), (BUNREI_PATH, "文例")):
+        theirs = read_json(old / "data" / path.name, [])
+        if isinstance(theirs, list) and theirs:
+            mine = read_json(path, [])
+            known = {json.dumps(x, sort_keys=True) for x in mine}
+            fresh = [x for x in theirs if json.dumps(x, sort_keys=True) not in known]
+            if fresh:
+                write_json(path, mine + fresh)
+                n[what] = len(fresh)
     fd = old / "fonts"
     for p in sorted(fd.iterdir()) if fd.is_dir() else []:
         if p.suffix.lower() in FONT_EXT and not (FONT_DIR / p.name).exists():
@@ -779,8 +804,41 @@ def api_check(q, body):
 # ---------- 落とされたファイル ----------
 EVENTS = []
 EVENT_LOCK = threading.Condition()
-LISTENER = [0]                # いま聞いている窓の番号（読み直した窓が来たら、前の聞き手はやめる）
-HEARING = [0]                 # つながっている窓の番号。窓が無ければ 0
+
+# 窓の出入り。時刻は time.monotonic()
+WINDOWS = []                  # つながっている窓の番号。後ろほど新しい
+HEARING = [0]                 # そのうち、いちばん新しい窓。窓が無ければ 0
+NUMBER = [0]                  # 窓に配った番号
+CAME = [0.0]                  # 最後に窓がつながった時刻
+LEFT = [0.0]                  # 最後の窓がいなくなった時刻
+SAID = [False]                # いなくなるとき、窓が「閉じる」と知らせてきたか
+ASKED = [0.0]                 # 窓から最後に頼みが来た時刻
+EXPECT = [0.0]                # 窓を開いたところ。この時刻までは、つながるのを待つ
+CLOSING = [False]             # 終わると決めた。ここから先は、ふたつ目の起動を受けない
+SENT = {}                     # 閉じる瞬間の分：窓の番号 → [届いた数, 窓が「送った」と言った数]
+OLD = [""]                    # いきなり止められた、前の裏方の合言葉
+COMING = 30                   # 開いた窓がつながるまで、長くてもこの秒数を待つ
+GRACE = 12                    # 読み直し（F5）の間は窓が消えて見えるので、この秒数は待つ
+LOST = 6                      # 開いたものがすぐ終わり、この秒数がたっても窓が来なければ、開き直す
+
+
+def window_came() -> int:
+    with EVENT_LOCK:
+        NUMBER[0] += 1
+        WINDOWS.append(NUMBER[0])
+        HEARING[0], CAME[0], LEFT[0], SAID[0], EXPECT[0] = NUMBER[0], time.monotonic(), 0.0, False, 0.0
+        return NUMBER[0]
+
+
+def window_gone(me, said=False):
+    """窓がいなくなった。said：窓から「閉じる」と知らせてきた（つながりが切れるのを待たない）"""
+    with EVENT_LOCK:
+        if me in WINDOWS:
+            WINDOWS.remove(me)
+            HEARING[0] = WINDOWS[-1] if WINDOWS else 0
+            if not WINDOWS:
+                LEFT[0], SAID[0] = time.monotonic(), said
+            EVENT_LOCK.notify_all()
 
 
 def window_alive() -> bool:
@@ -857,6 +915,7 @@ def csp(html: bytes) -> str:
 
 class Handler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
+    disable_nagle_algorithm = True             # 小さな返事をためずに、すぐ送る（Windows では、ためると 1 回ごとに 0.2 秒待つことがある）
 
     def log_message(self, *a):
         pass
@@ -901,6 +960,14 @@ class Handler(BaseHTTPRequestHandler):
     def _token(self, given) -> bool:
         return secrets.compare_digest(str(given or "").encode("utf-8"), TOKEN.encode("utf-8"))
 
+    def _stranger(self):
+        """合言葉が違う。ただし、いきなり止められた前の裏方の合言葉を知っている窓には、いまの合言葉を教える。
+        黒い窓だけを閉じてしまっても、起動.bat をもう一度開けば、開いたままの窓がそのまま使えるように"""
+        given = str(self.headers.get("X-Aikotoba") or "").encode("utf-8")
+        if OLD[0] and secrets.compare_digest(given, OLD[0].encode("utf-8")):
+            return self._json({"ok": False, "error": "裏方が入れ替わりました", "code": "old", "t": TOKEN}, 403)
+        return self._no(403, "合言葉が違います")
+
     def do_GET(self):
         if not self._guard(False):
             return
@@ -918,7 +985,7 @@ class Handler(BaseHTTPRequestHandler):
             f = MIHON_DIR / (m.group(1) + ".webp")
             return self._send(200, f.read_bytes(), "image/webp", {"Cache-Control": "max-age=86400"}) if f.is_file() else self._send(404, b"", "text/plain")
         if not self._token(self.headers.get("X-Aikotoba")):
-            return self._no(403, "合言葉が違います")
+            return self._stranger()
         q = dict(urllib.parse.parse_qsl(u.query))
         try:
             if path == "/img":
@@ -944,20 +1011,19 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Connection", "close")
         self.end_headers()
         self.close_connection = True
-        with EVENT_LOCK:
-            LISTENER[0] += 1
-            me = HEARING[0] = LISTENER[0]
-            EVENT_LOCK.notify_all()
+        me = window_came()
         try:
-            self.wfile.write(b"\n")
+            self.wfile.write(json.dumps({"type": "you", "id": me}).encode("utf-8") + b"\n")      # 窓に番号を教える（閉じるとき、この番号で知らせてくる）
             self.wfile.flush()
             while True:
                 with EVENT_LOCK:
-                    if not EVENTS and LISTENER[0] == me:
+                    if not (EVENTS and HEARING[0] == me):
                         EVENT_LOCK.wait(timeout=10)
-                    if LISTENER[0] != me:
+                    if me not in WINDOWS:                 # 「閉じる」と知らせてきた。まだ生きている窓なら、つなぎ直してくる
                         return
-                    fresh, EVENTS[:] = EVENTS[:], []      # 渡したものは忘れる（読み直した窓が、もう一度開かないように）
+                    fresh = []
+                    if HEARING[0] == me:                  # 渡すのは、いちばん新しい窓だけ
+                        fresh, EVENTS[:] = EVENTS[:], []  # 渡したものは忘れる（読み直した窓が、もう一度開かないように）
                 try:
                     self.wfile.write(b"".join(json.dumps(e, ensure_ascii=False).encode("utf-8") + b"\n" for e in fresh) or b"\n")
                     self.wfile.flush()
@@ -968,9 +1034,7 @@ class Handler(BaseHTTPRequestHandler):
         except Exception:
             return
         finally:
-            with EVENT_LOCK:
-                if HEARING[0] == me:
-                    HEARING[0] = 0
+            window_gone(me)
 
     def do_POST(self):
         with BUSY:                             # 受け取っている間は、窓が閉じても裏方を終わらせない
@@ -985,8 +1049,17 @@ class Handler(BaseHTTPRequestHandler):
         if u.path == "/hand":                  # ふたつ目の起動から：ファイルを渡す（ブラウザからではないので Origin は無い）
             if self.headers.get("Host") != self._home() or self.headers.get("Origin") or not self._token(self.headers.get("X-Aikotoba")):
                 return self._no(403, "受けられません")
+            j = json.loads(body or b"{}")
+            if j.get("ask"):                   # 開き直した窓が来たか
+                return self._json({"ok": True, "window": bool(HEARING[0])})
             there = window_alive()             # 先に確かめる（閉じた窓に渡してしまわないように）
-            return self._json({"ok": True, "window": there, "n": push_files(json.loads(body or b"{}").get("paths") or [])})
+            with EVENT_LOCK:
+                if CLOSING[0]:
+                    return self._no(503, "終わるところです")
+                there = there or time.monotonic() < EXPECT[0]             # いま開きかけの窓があれば、もう 1 つは開かせない
+                if not there:
+                    EXPECT[0] = time.monotonic() + COMING
+            return self._json({"ok": True, "window": there, "n": push_files(j.get("paths") or [])})
         if not self._guard(True):
             return
         if u.path == "/last":                  # 窓を閉じる瞬間の分。ヘッダーを付けられないので、合言葉は中身に入る
@@ -994,6 +1067,11 @@ class Handler(BaseHTTPRequestHandler):
                 j = json.loads(body)
                 if not self._token(j.get("t")):
                     return self._no(403, "合言葉が違います")
+                if j.get("bye"):
+                    SENT.setdefault(int(j["bye"]), [0, 0])[1] = int(j.get("sent") or 0)
+                    window_gone(int(j["bye"]), True)
+                    return self._json({"ok": True})
+                SENT.setdefault(int(j.get("w") or 0), [0, 0])[0] += 1
                 lines = str(j.get("lines") or "").encode("utf-8")
                 if j.get("doc"):
                     append_to(doc_of(j["doc"]), lines)
@@ -1005,7 +1083,8 @@ class Handler(BaseHTTPRequestHandler):
             except Exception as e:
                 return self._no(200, "%s: %s" % (type(e).__name__, e))
         if not self._token(self.headers.get("X-Aikotoba")):
-            return self._no(403, "合言葉が違います")
+            return self._stranger()
+        ASKED[0] = time.monotonic()
         fn = API.get(u.path[5:]) if u.path.startswith("/api/") else None
         if not fn:
             return self._no(404, "ありません")
@@ -1023,23 +1102,30 @@ class Handler(BaseHTTPRequestHandler):
 # ------------------------------------------------------------------
 # ひとつだけ開く
 # ------------------------------------------------------------------
+def tell(info, what):
+    """動いている裏方へ、ふたつ目の起動から話しかける。返事が無ければ None"""
+    try:
+        req = urllib.request.Request(f"http://127.0.0.1:{info['port']}/hand", data=json.dumps(what).encode("utf-8"), headers={"X-Aikotoba": info["token"]})
+        with urllib.request.build_opener(urllib.request.ProxyHandler({})).open(req, timeout=3) as r:
+            ans = json.loads(r.read().decode("utf-8"))
+        return ans if ans.get("ok") else None
+    except Exception:
+        return None
+
+
 def hand_to_running(paths):
     """すでに動いていれば、ファイルを渡して True"""
     info = read_json(LOCK_PATH, None)
     if not info or not info.get("port") or not info.get("token"):
         return False
-    try:
-        req = urllib.request.Request(f"http://127.0.0.1:{info['port']}/hand", data=json.dumps({"paths": [str(Path(p).resolve()) for p in paths]}).encode("utf-8"), headers={"X-Aikotoba": info["token"]})
-        with urllib.request.build_opener(urllib.request.ProxyHandler({})).open(req, timeout=2) as r:
-            ans = json.loads(r.read().decode("utf-8"))
-    except Exception:
-        return False
-    if not ans.get("ok"):
+    ans = tell(info, {"paths": [str(Path(p).resolve()) for p in paths]})
+    if not ans:
         return False
     if ans.get("window"):
         raise_window()
     else:                                      # 裏方だけが残っていて、窓が無い：窓を開き直す
-        open_window(f"http://127.0.0.1:{info['port']}/#t={info['token']}" + ("&open=1" if paths else ""))
+        url = f"http://127.0.0.1:{info['port']}/#t={info['token']}" + ("&open=1" if paths else "")
+        see(open_window(url), url, lambda: bool((tell(info, {"ask": 1}) or {}).get("window")))
     return True
 
 
@@ -1115,13 +1201,66 @@ def open_window(url, force_browser=False):
     return None
 
 
+def see(proc, url, there):
+    """開いた窓がつながるのを見届ける。返りは、見張る相手（開き直したら新しいほう）。
+    閉じかけの Edge／Chrome に窓を頼むと、窓が出ないまま終わることがある。そのときは 1 度だけ開き直す"""
+    if proc is None:
+        return None
+    t0, over = time.monotonic(), 0.0
+    while time.monotonic() - t0 < COMING:
+        if there():
+            break
+        now = time.monotonic()
+        if proc.poll() is not None:
+            over = over or now
+            if over - t0 > 3:                  # しばらく動いてから終わった：使う人が、すぐに閉じた
+                break
+            if now - over > LOST:
+                EXPECT[0] = now + COMING
+                return open_window(url) or proc
+        time.sleep(.3)
+    return proc
+
+
+def stay(proc):
+    """窓が全部閉じるまで待つ。
+      ・開いた Edge／Chrome（proc）が終わったら、窓はもう無い
+      ・ただし、すでに動いていた Edge／Chrome に窓を渡して、proc はすぐ終わることがある。そのときは、窓とのつながりだけで見分ける
+      ・逆に、窓を閉じても proc だけが残ることがある。そのときは、窓からの「閉じる」の知らせで見分ける"""
+    own = False                                # proc が、窓を持っている本人か
+    while True:
+        gone, now = proc.poll() is not None, time.monotonic()
+        on = window_alive() if gone else bool(HEARING[0])
+        if on and gone:
+            own = False                        # あとから開き直した窓は、proc のものではない
+        elif on and now - CAME[0] > 3:
+            own = True
+        quiet = now - max(LEFT[0], ASKED[0]) > GRACE
+        over = (own or quiet) if gone else (SAID[0] and quiet)
+        if on or now < EXPECT[0] or not over:
+            time.sleep(2 if on and gone else .25)
+            continue
+        time.sleep(1.0)                        # 閉じる瞬間の分が届くのを待つ
+        for _ in range(100):                   # まだ届いていない分や、受け取っている途中のものがあれば、書き終わるまで（長くて 10 秒）
+            if BUSY.n == 0 and all(got >= said for got, said in list(SENT.values())):
+                break
+            time.sleep(.1)
+        with EVENT_LOCK:                       # その間に、開き直した窓が来ているかもしれない
+            if not HEARING[0] and time.monotonic() >= EXPECT[0]:
+                CLOSING[0] = True
+                return
+
+
 class Server(ThreadingHTTPServer):
+    strict = True                              # この番号を独り占めする（Windows）
     daemon_threads = True
+    request_queue_size = 64
     # Windows では、この印があると、ほかのプログラムが同じ番号を横取りできてしまう
     allow_reuse_address = os.name != "nt"
+    allow_reuse_port = False                   # 同じ番号を 2 つの裏方で分け合わない
 
     def server_bind(self):
-        if os.name == "nt" and hasattr(socket, "SO_EXCLUSIVEADDRUSE"):
+        if self.strict and os.name == "nt" and hasattr(socket, "SO_EXCLUSIVEADDRUSE"):
             self.socket.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
         # 標準の server_bind は PC の名前を調べに行くので、環境によって何秒も待たされる
         socketserver.TCPServer.server_bind(self)
@@ -1132,16 +1271,54 @@ class Server(ThreadingHTTPServer):
             super().handle_error(request, client_address)
 
 
-def start_server(port=None):
+class Loose(Server):
+    """Windows では、前の裏方のつながりが片付くまで、独り占めの印を付けると同じ番号を取れないことがある。そのときは印なしで取る
+    （ほかのプログラムが使っている番号は、印が無くても取れない）"""
+    strict = False
+
+
+def start_server(port=None, busy=None):
+    """受け口を立てる。いつもの番号がふさがっていたら busy を呼び、True が返れば何もせずに終わる"""
+    want = [port] if port is not None else [int(p) for p in dict.fromkeys([(read_json(LOCK_PATH, None) or {}).get("port"), CFG.get("port") or PORT]) if p]
     srv = None
-    for p in ([port] if port is not None else []) + [int(CFG.get("port") or PORT), 0]:
+    for kind, p in [(k, p) for p in want for k in ([Server, Loose] if os.name == "nt" else [Server])]:
         try:
-            srv = Server(("127.0.0.1", p), Handler)
+            srv = kind(("127.0.0.1", p), Handler)
             break
         except OSError:
             continue
+    if srv is None:
+        if busy and busy():
+            return None, 0
+        srv = Server(("127.0.0.1", 0), Handler)
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     return srv, srv.server_address[1]
+
+
+def put_lock(port):
+    """札を置く（ふたつ目の起動が、ここへ話しかけられるように）。ふつうに終われば片付けるので、
+    同じ番号の札が残っていたら、前の裏方はいきなり止められた。その合言葉を覚えておく"""
+    old = read_json(LOCK_PATH, None) or {}
+    if old.get("port") == port and old.get("token"):
+        OLD[0] = str(old["token"])
+    write_json(LOCK_PATH, {"port": port, "token": TOKEN, "pid": os.getpid(), "at": stamp()})
+
+
+class Kept:
+    """前から開いていた窓。見張る相手（自分が開いた Edge／Chrome）は無い"""
+    def poll(self):
+        return 0
+
+
+def old_window() -> bool:
+    """黒い窓だけが閉じて、写本工房の窓が開いたままか。開いたままなら、窓のほうからつなぎ直してくる"""
+    if not OLD[0] or not any(os.path.lexists(PROFILE_DIR / n) for n in ("lockfile", "SingletonLock")):       # Edge／Chrome が動いている間だけあるファイル
+        return False
+    print("前の窓が開いたままか、確かめています…")
+    t = time.monotonic() + 5
+    while not HEARING[0] and time.monotonic() < t:
+        time.sleep(.1)
+    return bool(HEARING[0])
 
 
 def main():
@@ -1154,34 +1331,46 @@ def main():
     port = int(args[args.index("--port") + 1]) if "--port" in args[:-1] else None
     files = [a for a in args if not a.startswith("--") and Path(a).is_file()]
     ensure_dirs()
+    opened = "写本工房は、もう開いています。その窓を使います。"
     if hand_to_running(files):
-        print("写本工房は、もう開いています。その窓を使います。")
+        print(opened)
         return 0
     load_config()
     if not (APP_DIR / INDEX).exists():
         print(f"[エラー] {INDEX} が {APP_DIR} にありません。zip の中身を、同じフォルダに置いてください。")
         input("Enter で終了します...")
         return 1
-    srv, port = start_server(port)
-    write_json(LOCK_PATH, {"port": port, "token": TOKEN, "pid": os.getpid(), "at": stamp()})
+
+    def twin():
+        """いつもの番号がふさがっている：ほんの少し先に起動した写本工房かもしれない（続けて 2 回押したとき）。少し待って確かめる"""
+        t = time.monotonic() + 2.4
+        while time.monotonic() < t:
+            time.sleep(.3)
+            if hand_to_running(files):
+                return True
+        return False
+    srv, port = start_server(port, twin)
+    if srv is None:
+        print(opened)
+        return 0
+    EXPECT[0] = time.monotonic() + COMING
+    put_lock(port)
     if files:
         push_files(files)
     url = f"http://127.0.0.1:{port}/#t={TOKEN}" + ("&open=1" if files else "")
     print(f"{APP_NAME} {VERSION} を起動しました")
     print(f"  原稿    : {ms_dir()}")
     print(f"  書き出し: {ex_dir()}")
-    proc = open_window(url, "--browser" in args)
     try:
+        if old_window():
+            print("開いたままの窓に、つなぎ直しました。")
+            raise_window()
+            proc = Kept()
+        else:
+            proc = open_window(url, "--browser" in args)
         if proc is not None:
-            print("  窓を閉じると、この裏方も終わります。")
-            proc.wait()
-            while window_alive():              # 開き直した別の窓が残っていれば、それが閉じるまで
-                time.sleep(2)
-            time.sleep(1.0)                    # 閉じる瞬間の分が届くのを待つ
-            for _ in range(100):               # 受け取っている途中なら、書き終わるまで（長くて 10 秒）
-                if BUSY.n == 0:
-                    break
-                time.sleep(.1)
+            print("\n  写本工房の窓を閉じると、この黒い窓も自動で閉じます。\n  先にこちらを閉じないでください。閉じてしまったら、起動.bat をもう一度開いてください。")
+            stay(see(proc, url, lambda: bool(HEARING[0])))
         else:
             print(f"\n  {url}\n  終了するには、この画面で Ctrl+C を押してください。")
             while True:
@@ -1189,7 +1378,8 @@ def main():
     except KeyboardInterrupt:
         pass
     finally:
-        if read_json(LOCK_PATH, {}).get("token") == TOKEN:
+        # 窓が残っているのに終わるとき（黒い窓で Ctrl+C を押した など）は、札を残す。次の起動で、その窓がつなぎ直せるように
+        if not HEARING[0] and read_json(LOCK_PATH, {}).get("token") == TOKEN:
             LOCK_PATH.unlink(missing_ok=True)
     return 0
 

@@ -294,7 +294,7 @@ const IO = (() => {
   }
   O.openDoc = openDoc;
   /* 書き足した行が増えたら、300 手前からの分だけにまとめ直す */
-  async function pack(y){ try{ await Ura.call("pack", { doc: Keep.cur.doc, upto: y.last }, matomeru(y, KEEP_STEPS, APP_VERSION)); }catch(e){ console.warn("まとめ直しは、次に開いたときにします", e); } }
+  async function pack(y){ try{ const t = matomeru(y, KEEP_STEPS, APP_VERSION); await Ura.call("pack", { doc: Keep.cur.doc, upto: y.last }, t); Keep.packed(y.last, t.trimEnd().split("\n").pop()); }catch(e){ console.warn("まとめ直しは、次に開いたときにします", e); } }
   /* 途中の行が壊れていた：読める所まで開くか、控えから開くかを聞く */
   function broken(y, info){
     if(y.form > 6){ late.UI.alert("開けませんでした", y.why); return; }
@@ -353,13 +353,13 @@ const IO = (() => {
   };
   /* ほかの所で書き換わっていた・ほかの窓で開いた */
   Bus.on("keepstuck", c => {
-    const why = c.stuck === "taken" ? "この原稿を、ほかの窓で開きました。この窓で書いた分は、もう同じファイルへは書き足せません。" : c.stuck === "gone" ? "裏方が入れ替わったため、このファイルへの続きが書けません。" : "この原稿のファイルが、ほかの所で書き換わっています。上書きせずに止めました。";
+    const why = c.stuck === "taken" ? "この原稿を、ほかの窓で開きました。この窓で書いた分は、もう同じファイルへは書き足せません。" : c.stuck === "gone" ? "この原稿のファイルが見当たりません（消したか、名前が変わったようです）。" : "この原稿のファイルが、ほかの所で書き換わっています。上書きせずに止めました。";
     late.UI.sheet(h("div", {}, h("h4", { text: "どちらを使うか選んでください" }), h("p", { text: why }),
-      h("div", { class: "foot" }, h("button", { class: "mbtn", text: "ファイルのほうを開き直す", onclick: () => { late.UI.closeSheet(); openDoc(c.name); } }),
+      h("div", { class: "foot" }, c.stuck === "gone" ? null : h("button", { class: "mbtn", text: "ファイルのほうを開き直す", onclick: () => { late.UI.closeSheet(); openDoc(c.name); } }),
         h("button", { class: "mbtn primary", text: "この窓の分を、別の原稿として残す", onclick: () => { late.UI.closeSheet(); Hist.reset((c.name || "原稿") + "（この窓の分）"); Keep.cur.make(); } }))), { sticky: true });
   });
   window.addEventListener("beforeunload", e => { if(!Hist.last()){ e.preventDefault(); e.returnValue = ""; } });
-  window.addEventListener("pagehide", () => { Hist.last(); });
+  window.addEventListener("pagehide", () => { Hist.last(); Ura.bye(); });
   return O;
 })();
 

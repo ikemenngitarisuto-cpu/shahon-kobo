@@ -50,7 +50,7 @@ export const Status = (() => {
   /* 残した時刻。残している最中は、長引いたときだけ出す（1 手ごとにちらつかないように） */
   function kept(){
     const s = Keep.state, b = q("#kept") as El, put = (ic: string, t: string, bad = false) => { const h = (ic ? icon(ic, 19) : "") + "<span>" + t + "</span>"; if(b.innerHTML !== h) b.innerHTML = h; b.classList.toggle("bad", bad); }; clearTimeout(late1);
-    if(s === "bad") put("warn", "残せていません", true); else if(s === "none") put("warn", "この開き方では残りません", true); else if(s === "sending") late1 = window.setTimeout(() => { if(Keep.state === "sending") put("", "残しています…"); else kept(); }, 700); else if(s === "new") put("", Keep.cur.want ? "書くと残ります" : "まだ書いていません"); else put("check", when(Keep.cur.at) + "残しました");
+    if(s === "bad") put("warn", Keep.cur.rows.length ? "残せていません" : "残せない状態です", true); else if(s === "none") put("warn", "この開き方では残りません", true); else if(s === "sending") late1 = window.setTimeout(() => { if(Keep.state === "sending") put("", "残しています…"); else kept(); }, 700); else if(s === "new") put("", Keep.cur.want ? "書くと残ります" : "まだ書いていません"); else put("check", when(Keep.cur.at) + "残しました");
   }
   return { init(){
     for(const ev of ["page", "pages", "layout"]) bus.on(ev, rafOnce(page)); for(const ev of ["dirty", "loaded", "restored"]) bus.on(ev, chars); for(const ev of ["keep", "loaded", "name", "linked"]) bus.on(ev, kept); setInterval(() => { if(Keep.state === "bad") kept(); }, 2000); for(const ev of ["place", "name", "loaded"]) bus.on(ev, place); bus.on("zoom", () => { q("#zoomPct").textContent = Math.round(B.z * 100) + "%"; });

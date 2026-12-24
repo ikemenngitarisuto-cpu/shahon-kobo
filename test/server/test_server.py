@@ -232,6 +232,48 @@ class T(unittest.TestCase):
         self.ask("POST", "/last", body=json.dumps({"t": self.m.TOKEN, "doc": 0, "name": "初めて", "key": "z", "lines": (BASE + op(2)).decode()}).encode(), X_Aikotoba=None)
         self.assertEqual((self.docs / "初めて.shahon").read_bytes(), BASE + op(2))
 
+    # ---------- 窓の出入り ----------
+    def window(self):
+        """窓がつながったことにする。返りは（聞いている口、落とされたファイルの知らせを読む関数、窓の番号）"""
+        c = http.client.HTTPConnection("127.0.0.1", self.port, timeout=10)
+        c.request("GET", "/events", headers={"X-Aikotoba": self.m.TOKEN})
+        r = c.getresponse()
+
+        def nxt():
+            while True:
+                line = r.fp.readline().strip()
+                if line:
+                    return json.loads(line)
+        me = nxt()
+        self.assertEqual(me["type"], "you")
+        return (r, c), nxt, me["id"]
+
+    def bye(self, me, sent=0):
+        r, d = self.ask("POST", "/last", body=json.dumps({"t": self.m.TOKEN, "bye": me, "sent": sent}).encode(), X_Aikotoba=None)
+        self.assertTrue(json.loads(d)["ok"])
+
+    def quick(self, grace=.6, coming=1.5):
+        """待つ秒数を縮める"""
+        self.m.GRACE, self.m.COMING = grace, coming
+
+    class Proc:
+        """開いた Edge／Chrome のかわり"""
+        def __init__(self, alive=True):
+            self.alive = alive
+
+        def poll(self):
+            return None if self.alive else 0
+
+    def stay(self, proc):
+        """裏方の「窓が全部閉じるまで待つ」を、別の糸で動かす"""
+        th = threading.Thread(target=self.m.stay, args=(proc,), daemon=True)
+        th.start()
+        return th
+
+    def ended(self, th, sec):
+        th.join(sec)
+        return not th.is_alive()
+
     def test_ふたつ目の起動は渡して終わる(self):
         f = self.tmp / "渡す.txt"
         f.write_bytes("霧".encode("cp932"))
@@ -241,22 +283,217 @@ class T(unittest.TestCase):
         self.assertTrue(self.m.hand_to_running([str(f)]))
         self.assertEqual(len(opened), 1)                       # 窓が無いので、開き直す
         self.assertIn(self.m.TOKEN, opened[0])
-        c = http.client.HTTPConnection("127.0.0.1", self.port, timeout=10)
-        c.request("GET", "/events", headers={"X-Aikotoba": self.m.TOKEN})
-        r, ev = c.getresponse(), None
-        while not ev:
-            line = r.fp.readline().strip()
-            ev = json.loads(line) if line else None
+        self.assertTrue(self.m.hand_to_running([]))
+        self.assertEqual(len(opened), 1)                       # いま開きかけの窓があるので、もう 1 つは開かない（続けて 2 回押したとき）
+        k, nxt, _ = self.window()
+        ev = nxt()
         self.assertTrue(self.m.window_alive())
         self.assertTrue(self.m.hand_to_running([]))
         self.assertEqual(len(opened), 1)                       # 窓があるので、開かない
-        r.close()
-        c.close()
+        for x in k:
+            x.close()
         self.assertFalse(self.m.window_alive())                # 閉じた窓は、すぐ分かる
         t = self.api("take", {"i": ev["files"][0]["i"]})
         self.assertEqual((t["info"]["name"], t["body"].decode("utf-8")), ("渡す", "霧"))
         self.m.write_json(self.m.LOCK_PATH, {"port": 1, "token": "古い"})
         self.assertFalse(self.m.hand_to_running([]))
+
+    def test_閉じると知らせた窓は_すぐ無いと分かる(self):
+        k, _, me = self.window()
+        self.bye(me + 7)                                       # よその窓の「閉じる」では、いなくならない
+        self.assertTrue(self.m.window_alive())
+        self.bye(me)
+        self.assertFalse(self.m.HEARING[0])                    # つながりが切れるのを待たない
+        self.assertFalse(self.m.window_alive())
+        for x in k:
+            x.close()
+
+    def test_終わり方_開いたものが終わったら(self):
+        self.quick()
+        p = self.Proc()
+        th = self.stay(p)
+        k, _, me = self.window()
+        self.m.CAME[0] -= 60                                   # しばらく使った
+        time.sleep(.8)
+        self.assertTrue(th.is_alive())
+        self.bye(me)
+        p.alive = False
+        self.assertTrue(self.ended(th, 3.5))
+        self.assertTrue(self.m.CLOSING[0])
+        for x in k:
+            x.close()
+        self.m.write_json(self.m.LOCK_PATH, {"port": self.port, "token": self.m.TOKEN})
+        self.m.open_window = lambda url, *a: self.fail("終わる裏方へ、窓を開いた")
+        self.assertFalse(self.m.hand_to_running([]))           # 終わると決めた後は受けない。ふたつ目は、自分で裏方を立てる
+
+    def test_終わり方_閉じてすぐ開き直す(self):
+        self.quick()
+        p = self.Proc()
+        th = self.stay(p)
+        k, _, me = self.window()
+        self.m.CAME[0] -= 60
+        time.sleep(.5)
+        self.bye(me)
+        p.alive = False
+        self.m.write_json(self.m.LOCK_PATH, {"port": self.port, "token": self.m.TOKEN})
+        opened = []
+        self.m.open_window = lambda url, *a: opened.append(url)
+        time.sleep(.3)                                         # 終わりかけている所へ
+        self.assertTrue(self.m.hand_to_running([]))
+        self.assertEqual(len(opened), 1)
+        time.sleep(.6)
+        k2, _, me2 = self.window()
+        time.sleep(2.5)
+        self.assertTrue(th.is_alive())                         # 新しい窓があるので、終わらない
+        self.m.GRACE = 4
+        self.bye(me2)                                          # 開き直した窓で F5：遅い PC では、戻るまで何秒かかかる
+        time.sleep(2.6)
+        k3, _, me3 = self.window()
+        time.sleep(2.5)
+        self.assertTrue(th.is_alive())
+        self.m.GRACE = .6
+        self.bye(me3)
+        self.assertTrue(self.ended(th, 6))
+        for x in k + k2 + k3:
+            x.close()
+
+    def test_終わり方_窓をほかの_Edge_に渡してすぐ終わったとき(self):
+        self.quick()
+        self.m.EXPECT[0] = time.monotonic() + 5
+        th = self.stay(self.Proc(False))                       # 開いたものは、もう終わっている
+        time.sleep(1.2)
+        self.assertTrue(th.is_alive())                         # 窓が来るのを待つ
+        k, _, me = self.window()
+        time.sleep(1.5)
+        self.assertTrue(th.is_alive())
+        self.bye(me)                                           # 読み直し（F5）：いったん消えて、すぐ来る
+        time.sleep(.3)
+        k2, _, me2 = self.window()
+        time.sleep(2)
+        self.assertTrue(th.is_alive())
+        self.bye(me2)
+        self.assertTrue(self.ended(th, 5))
+        for x in k + k2:
+            x.close()
+
+    def test_終わり方_窓は閉じたのに_Edge_だけ残るとき(self):
+        self.quick()
+        th = self.stay(self.Proc())
+        k, _, me = self.window()
+        for x in k:
+            x.close()
+        self.assertFalse(self.m.window_alive())
+        time.sleep(1.8)
+        self.assertTrue(th.is_alive())                         # 知らせなしに切れただけなら、まだ待つ（画面が落ちて、読み直すかもしれない）
+        k, _, me = self.window()
+        self.bye(me)
+        self.assertTrue(self.ended(th, 5))
+        for x in k:
+            x.close()
+
+    def test_終わり方_残りの行が届くまで待つ(self):
+        self.quick()
+        r = self.api("create", {"name": "届く"}, BASE)
+        p = self.Proc()
+        th = self.stay(p)
+        k, _, me = self.window()
+        self.m.CAME[0] -= 60
+        time.sleep(.5)
+        self.bye(me, sent=1)                                   # 「1 つ送った」と言っているのに、まだ来ていない
+        p.alive = False
+        time.sleep(2.2)
+        self.assertTrue(th.is_alive())
+        self.ask("POST", "/last", body=json.dumps({"t": self.m.TOKEN, "w": me, "doc": r["doc"], "lines": op(2).decode()}).encode(), X_Aikotoba=None)
+        self.assertTrue(self.ended(th, 3.5))
+        self.assertEqual((self.docs / "届く.shahon").read_bytes(), BASE + op(2))
+        for x in k:
+            x.close()
+
+    def test_窓が2枚あるとき(self):
+        a, _, me1 = self.window()
+        b, nxt, me2 = self.window()
+        f = self.tmp / "渡す.txt"
+        f.write_text("霧", "utf-8")
+        self.m.push_files([str(f)])
+        self.assertEqual(nxt()["type"], "files")               # 新しいほうの窓へ渡す
+        self.bye(me2)
+        self.assertEqual(self.m.HEARING[0], me1)               # 新しいほうが閉じても、前の窓が残っている
+        self.assertTrue(self.m.window_alive())
+        self.bye(me1)
+        self.assertFalse(self.m.window_alive())
+        for x in a + b:
+            x.close()
+
+    def test_いきなり止められた後_開いたままの窓がつなぎ直せる(self):
+        self.m.write_json(self.m.LOCK_PATH, {"port": self.port, "token": "前の合言葉-abc"})
+        self.m.put_lock(self.port)
+        self.assertEqual(json.loads(self.m.LOCK_PATH.read_text("utf-8"))["token"], self.m.TOKEN)
+        r, d = self.ask("POST", "/api/ping", X_Aikotoba=urllib.parse.quote("前の合言葉-abc"))
+        self.assertEqual(r.status, 403)                        # 似ているだけの合言葉では、教えない
+        self.assertNotIn(self.m.TOKEN, d.decode())
+        self.m.OLD[0] = "mae-no-aikotoba"
+        for how in (("POST", "/api/ping"), ("GET", "/events")):
+            r, d = self.ask(*how, X_Aikotoba="mae-no-aikotoba")
+            j = json.loads(d)
+            self.assertEqual((r.status, j["ok"], j["code"], j["t"]), (403, False, "old", self.m.TOKEN))
+            r, d = self.ask(*how, X_Aikotoba="mae-no-aikotoba", Origin="http://evil.example", Sec_Fetch_Site="cross-site")      # よそのサイトには教えない
+            self.assertEqual(r.status, 403)
+            self.assertNotIn(self.m.TOKEN, d.decode())
+            r, d = self.ask(*how, X_Aikotoba="mae-no-aikotoba", Host="evil.example")
+            self.assertNotIn(self.m.TOKEN, d.decode())
+        r, d = self.ask("POST", "/last", body=json.dumps({"t": "mae-no-aikotoba", "lines": "x"}).encode(), X_Aikotoba=None)
+        self.assertEqual(r.status, 403)
+
+    def test_ふつうに終わった後の札は_使わない(self):
+        self.m.write_json(self.m.LOCK_PATH, {"port": self.port + 1, "token": "yoso"})
+        self.m.put_lock(self.port)                             # 番号が違う札は、別のもの
+        self.assertEqual(self.m.OLD[0], "")
+        self.assertFalse(self.m.old_window())                  # 確かめる相手がいなければ、待たない
+
+    def test_窓が出ないまま終わったら_1度だけ開き直す(self):
+        self.quick()
+        self.m.LOST = .5
+        opened = []
+        self.m.open_window = lambda url, *a: opened.append(url) or self.Proc(False)
+        self.m.see(self.Proc(False), "u", lambda: False)
+        self.assertEqual(opened, ["u"])
+        opened.clear()
+        self.m.see(self.Proc(False), "u", lambda: True)        # つながっていれば、何もしない
+        self.m.see(None, "u", lambda: False)
+        self.assertEqual(opened, [])
+
+    def test_同時に書いても設定が壊れない(self):
+        bad = []
+
+        def go(i):
+            for j in range(12):
+                try:
+                    self.assertTrue(self.api("prefs", body=json.dumps({"who": i, "pad": "霧" * (200 + 37 * i)}).encode())["ok"])
+                except Exception as e:
+                    bad.append(repr(e))
+        ths = [threading.Thread(target=go, args=(i,)) for i in range(6)]
+        [t.start() for t in ths]
+        [t.join() for t in ths]
+        self.assertEqual(bad, [])
+        v = json.loads((self.tmp / "data" / "prefs.json").read_text("utf-8"))
+        self.assertEqual(len(v["pad"]), 200 + 37 * v["who"])
+
+    def test_書けなかったら_書く前の姿に戻す(self):
+        r = self.api("create", {"name": "満杯"}, BASE)
+        real, n = os.fsync, [0]
+
+        def full(fd):
+            n[0] += 1
+            raise OSError(28, "No space left on device")
+        self.m.os.fsync = full
+        try:
+            j = self.api("append", {"doc": r["doc"]}, op(2))
+        finally:
+            self.m.os.fsync = real
+        self.assertFalse(j["ok"])
+        self.assertEqual((self.docs / "満杯.shahon").read_bytes(), BASE)
+        self.assertTrue(self.api("append", {"doc": r["doc"]}, op(2))["ok"])          # 空きができたら、続きから書ける
+        self.assertEqual((self.docs / "満杯.shahon").read_bytes(), BASE + op(2))
 
     def test_前の版から持ってくる(self):
         old = self.tmp / "前"
@@ -275,11 +512,30 @@ class T(unittest.TestCase):
         self.api("create", {"name": "乙"}, BASE)
         before = {p: p.read_bytes() for p in old.rglob("*") if p.is_file()}
         n = self.m.bring_from(old)
-        self.assertEqual(n, {"原稿": 1, "下書き": 2, "装い": 1, "字体": 1})
+        self.assertEqual(n, {"原稿": 1, "下書き": 2, "装い": 1, "文例": 0, "字体": 1})
         self.assertTrue((self.docs / "甲（保存していない続き）.json").exists())
         self.assertFalse((self.docs / "乙.json").exists())
         self.assertEqual(before, {p: p.read_bytes() for p in old.rglob("*") if p.is_file()})
-        self.assertEqual(self.m.bring_from(old), {"原稿": 0, "下書き": 0, "装い": 0, "字体": 0})
+        self.assertEqual(self.m.bring_from(old), {"原稿": 0, "下書き": 0, "装い": 0, "文例": 0, "字体": 0})
+
+    def test_前の試し版から持ってくる(self):
+        old = self.tmp / "試し版"
+        (old / "原稿" / "控え").mkdir(parents=True)
+        (old / "data").mkdir()
+        (old / "原稿" / "甲.json").write_text('{"v":5}', "utf-8")
+        (old / "原稿" / "甲.shahon").write_bytes(BASE + op(2))      # 前の形の原稿と、その続き
+        (old / "原稿" / "乙.shahon").write_bytes(BASE + op(2))
+        (old / "原稿" / "丙.shahon").write_bytes(BASE)
+        (old / "data" / "bunrei.json").write_text('[{"label":"手紙"},{"label":"誓い"}]', "utf-8")
+        self.m.write_json(self.m.BUNREI_PATH, [{"label": "誓い"}])
+        self.api("create", {"name": "乙"}, BASE)                    # 同じ名前がこちらにある
+        self.assertEqual(self.m.bring_from(old), {"原稿": 2, "下書き": 0, "装い": 0, "文例": 1, "字体": 0})
+        self.assertEqual((self.docs / "甲.shahon").read_bytes(), BASE + op(2))
+        self.assertEqual((self.docs / "乙.shahon").read_bytes(), BASE)
+        self.assertEqual([x["label"] for x in self.api("bunrei")["bunrei"]], ["誓い", "手紙"])
+        r = self.api("open", {"name": "甲"})
+        self.assertTrue(self.api("append", {"doc": r["info"]["doc"]}, op(3))["ok"])
+        self.assertEqual(self.m.bring_from(old)["原稿"], 0)
 
     def test_書き出しは上書きしない(self):
         a = self.api("export", {"folder": "灰の書", "name": "p1.png"}, b"1")

@@ -190,7 +190,7 @@ const Hist = (() => {
   /* 読んだ原稿の続きから始める（戻れる手も引き継ぐ） */
   function resume(y, info, last){
     writeLater.cancel(); endLater.cancel(); H.pending = false; groupAt = 0; H.before = null;
-    suspend(() => rec.open(y)); Keep.attach(info, last); Bus.emit("hist");
+    suspend(() => rec.open(y)); Keep.attach(info, last, y.tail); Bus.emit("hist");
   }
   /* 窓を閉じる瞬間：変換の途中でも、いまある分を残す。送りきれなければ false */
   function last(){ if(H.obs && H.obs.takeRecords().some(isReal)) note(); write(true); return Keep.last(); }

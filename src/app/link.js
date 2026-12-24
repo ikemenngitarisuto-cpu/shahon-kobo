@@ -104,7 +104,10 @@ const Link = (() => {
     Bus.emit("place", Keep.cur.place); Bus.emit("linked", INFO);
     loadFonts();
     const back = await Keep.recover();
-    if(back) late.UI.toast("前に残せなかった分を「" + back + "」に書き足しました", 5200);
+    if(back) late.UI.toast("前に残せなかった分を「" + back + "」に残しました", 5200);
+    // 黒い窓だけが閉じて、起動.bat がもう一度開かれた：この窓のまま、続きから書けるようにする
+    Ura.turned = down => { Bus.emit("keep", Keep.state); if(down) late.UI.toast("原稿を残す黒い窓が閉じたようです。起動.bat をもう一度開くと、この窓がつなぎ直します", 9000); };
+    Ura.relinked = async () => { urls.clear(); sig = ""; if(await Keep.relink() && await Keep.settled()) late.UI.toast("つなぎ直しました。書いた分は残っています", 4200); };
     Ura.listen(ev => { if(ev && ev.type === "files"){ window.focus(); (async () => { for(const f of ev.files) await IO.take(f); })(); } });
   }
   return { init, toggleShelf, reveal, get info(){ return INFO; }, get openFirst(){ return Ura.openFirst; } };

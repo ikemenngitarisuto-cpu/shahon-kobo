@@ -7,12 +7,17 @@
 const fs = require("fs"), path = require("path"); const { launch, serve, openApp, close, sleep } = require("./lib/browser");
 async function fuzz({ N = 300, seed = 1, browser, log = () => {} }){
   let sd = seed; const rnd = () => { sd = (sd * 1103515245 + 12345) & 0x7fffffff; return sd / 0x7fffffff; }, ri = n => Math.floor(rnd() * n), pick = a => a[ri(a.length)];
-  const br = browser || await launch(); let srv = await serve(), app = null, p = null; const bad = [], stat = { 手: 0, 変わらず: 0, 戻す: 0, やり直す: 0, 開き直し: 0, 途中で切れた行: 0 }, kinds = {};
+  const br = browser || await launch(); let srv = await serve(), app = null, p = null; const bad = [], stat = { 手: 0, 変わらず: 0, 戻す: 0, やり直す: 0, 開き直し: 0, 途中で切れた行: 0, 途中で区切れた手: 0, 落ちた手: 0, 戻ってきた手: 0 }, kinds = {};
   const start = async name => { app = await openApp({ browser: br, server: srv, w: 1100, h: 640 }); p = app.p; await p.addStyleTag({ content: "#rail,#panel{visibility:hidden!important}" }); await p.evaluate(() => { const c = document.createElement("canvas"); c.width = 60; c.height = 40; const g = c.getContext("2d"); window.__pic = n => { g.fillStyle = "hsl(" + n * 37 % 360 + ",60%,50%)"; g.fillRect(0, 0, 60, 40); return c.toDataURL("image/png"); }; }); if(name) await p.evaluate(n => IO.openDoc(n, ".shahon"), name); };
   await start(); await p.evaluate(() => { IO.newDoc(); });
-  /* 姿と、戻れる区切りの数 */
-  const look = () => p.evaluate(() => { Hist.commit(); const r = Hist.rec, runs = l => { let n = 0, q; for(const o of l){ if(o.run == null || o.run !== q) n++; q = o.run; } return n; }; return { st: r.state(), back: runs(r.ops.slice(0, r.pos)), fwd: runs(r.ops.slice(r.pos)) }; });
-  const hist = []; let at = 0; { const l = await look(); hist[0] = l.st; }
+  /* 姿と、戻れる手・やり直せる手の番号（続けて打った分は 1 つの番号） */
+  const look = () => p.evaluate(() => { Hist.commit(); const r = Hist.rec, runs = l => { const o = []; let q; for(const x of l){ if(x.run == null || x.run !== q) o.push(x.run == null ? "無" : x.run); q = x.run; } return o; }; return { st: r.state(), back: runs(r.ops.slice(0, r.pos)), fwd: runs(r.ops.slice(r.pos)) }; });
+  /* 手の番号ごとに、その手が済んだ時の姿を覚える。300 手を超えて古い手が落ちたら、いちばん古い姿をそこへ移す */
+  const seen = new Map(); let cur = await look(), root = cur.st;
+  const want = l => l.back.length ? seen.get(l.back[l.back.length - 1]) : root, keep = l => { if(l.back.length) seen.set(l.back[l.back.length - 1], l.st); else root = l.st; };
+  const dropOld = l => { const i = cur.back.indexOf(l.back[0]); if(i > 0){ root = seen.get(cur.back[i - 1]); stat.落ちた手 += i; } };
+  /* 新しい手のあと：前から残っている手のほかは忘れる（捨てたやり直しの姿と、途中で区切れた手の姿を、まちがって比べないため） */
+  const added = l => { dropOld(l); const old = new Set(cur.back); let n = 0; for(const k of [...seen.keys()]) if(!old.has(k)) seen.delete(k); for(const k of l.back) if(!old.has(k)) n++; if(n > 1) stat.途中で区切れた手 += n - 1; keep(l); cur = l; return n; };
   const caret = sel => p.evaluate((a, b, c, sel) => { const w = document.createTreeWalker(Book.flow, NodeFilter.SHOW_TEXT), t = []; let x; while((x = w.nextNode())) if(!x.parentElement.closest("[contenteditable=false]")) t.push(x); Book.flow.focus(); if(!t.length){ Sel.set(Book.flow.firstElementChild, 0); return; } const n = t[Math.floor(a * t.length)], o = Math.floor(b * (n.length + 1)), r = document.createRange(); r.setStart(n, o); if(sel){ const m = t[Math.min(t.length - 1, Math.floor(a * t.length) + Math.floor(c * 3))]; r.setEnd(m, m === n ? Math.max(o, Math.floor(c * (n.length + 1))) : Math.floor(c * (m.length + 1))); } const s = getSelection(); s.removeAllRanges(); s.addRange(r); }, rnd(), rnd(), rnd(), sel);
   const acts = {
     async 打つ(){ await caret(false); await p.keyboard.type(pick(["霧が降りた。", "王の命により、", "abc", "三つ目の鐘", "、"])); },
@@ -39,18 +44,35 @@ async function fuzz({ N = 300, seed = 1, browser, log = () => {} }){
   const w = { 打つ: 30, 改行: 10, 消す: 10, 範囲を消す: 6, 頭で消す: 5, 型: 7, 字の飾り: 10, 揃え: 4, 飾り罫: 3, 頭文字: 2, 表: 2, 挿絵: 3, 絵を消す: 1, 貼る: 4, 判を置く: 3, 判を動かす: 6, 判を消す: 2, 設定: 10, 装丁: 1, 段を動かす: 4 }, bag = Object.entries(w).flatMap(([k, n]) => Array(n).fill(k));
   const near = (a, b) => { a = a || ""; b = b || ""; let i = 0; while(i < a.length && a[i] === b[i]) i++; return "…" + a.slice(Math.max(0, i - 70), i + 90) + " ≠ " + b.slice(Math.max(0, i - 10), i + 90); };
   const settle = () => p.evaluate(() => { Book.layoutNow(); Hist.commit(); return new Promise(r => setTimeout(r, 0)); });
+  const step = async (back, i) => {
+    const ok = await p.evaluate(b => { const c = b ? Hist.canUndo() : Hist.canRedo(); if(c) b ? Hist.undo() : Hist.redo(); return c; }, back); if(!ok) return false; stat[back ? "戻す" : "やり直す"]++;
+    const l = await look(), all = cur.back.concat(cur.fwd), at = cur.back.length + (back ? -1 : 1); if(l.back.join() !== all.slice(0, at).join() || l.fwd.join() !== all.slice(at).join()) bad.push([i, "手の番号がずれた"]);
+    const w = want(l); if(w && l.st !== w) bad.push([i, back ? "戻す" : "やり直す", near(l.st, w)]); keep(l); cur = l; return true;
+  };
   let big = 0; const T0 = Date.now();
   for(let i = 0; i < N && bad.length < 6; i++){
     if(i % 50 === 0) log(i, Math.round((Date.now() - T0) / 1000) + "秒", JSON.stringify(stat), bad.length ? "食い違い " + bad.length : "");
     const q = rnd();
     try{
-      if(q < .8){ const k = pick(bag); await acts[k](); await settle(); const l = await look(); if(l.st === hist[at]){ stat.変わらず++; if(l.back !== at) bad.push([i, k, "姿は同じなのに手が増えた " + at + "→" + l.back]); at = l.back; hist.length = at + 1; hist[at] = l.st; continue; } stat.手++; kinds[k] = (kinds[k] || 0) + 1; hist.length = Math.min(hist.length, l.back); while(hist.length < l.back) hist.push(null); hist[l.back] = l.st; at = l.back; }
-      else if(q < .93){ const n = 1 + ri(8), back = rnd() < .6; for(let j = 0; j < n; j++){ const ok = await p.evaluate(b => { const c = b ? Hist.canUndo() : Hist.canRedo(); if(c) b ? Hist.undo() : Hist.redo(); return c; }, back); if(!ok) break; at += back ? -1 : 1; stat[back ? "戻す" : "やり直す"]++; const l = await look(); if(hist[at] && l.st !== hist[at]) bad.push([i, back ? "戻す" : "やり直す", near(l.st, hist[at])]); hist[at] = l.st; } await settle(); const l = await look(); if(l.st !== hist[at] || l.back !== at){ bad.push([i, "戻したあとに姿が変わった", near(l.st, hist[at])]); at = l.back; hist[at] = l.st; } }
-      else { const l = await look(); const ok = await p.evaluate(() => Keep.settled(8000)); if(!ok) bad.push([i, "書き終わらない"]); const name = await p.evaluate(() => Keep.cur.name); if(!name) continue; await srv.kill(); await close(app); const file = path.join(srv.docs, name + ".shahon"); big = Math.max(big, fs.statSync(file).size); if(rnd() < .4){ fs.appendFileSync(file, '{"k":"op","n":99999,"set":[["1",3,"","途中で切'); stat.途中で切れた行++; } srv = await serve(srv.dir); await start(name); await settle(); const m = await look(); stat.開き直し++; if(m.st !== l.st) bad.push([i, "開き直し", near(m.st, l.st)]); const lim = Math.min(l.back, m.back); if(m.back < Math.min(l.back, 60)) bad.push([i, "戻れる手が減った " + l.back + "→" + m.back]); if(m.back !== l.back){ hist.splice(0, l.back - lim); } at = m.back; hist.length = at + 1 + (m.fwd ? hist.length - at - 1 : 0); }
+      if(q < .8){
+        const k = pick(bag); await acts[k](); await settle(); const l = await look();
+        if(l.st === cur.st){ stat.変わらず++; if(l.back.join() !== cur.back.join()){ bad.push([i, k, "姿は同じなのに手が増えた " + cur.back.length + "→" + l.back.length]); added(l); } cur = l; continue; }
+        stat.手++; kinds[k] = (kinds[k] || 0) + 1; if(!added(l)) bad.push([i, k, "姿が変わったのに手が無い"]); if(l.fwd.length) bad.push([i, k, "新しい手のあとに、やり直せる手が残った"]);
+      }
+      else if(q < .93){ const n = 1 + ri(8), back = rnd() < .6; for(let j = 0; j < n; j++) if(!await step(back, i)) break; await settle(); const l = await look(); if(l.st !== cur.st || l.back.join() !== cur.back.join()){ bad.push([i, "戻したあとに姿が変わった", near(l.st, cur.st)]); cur = l; keep(l); } }
+      else {
+        const l = await look(); const ok = await p.evaluate(() => Keep.settled(8000)); if(!ok) bad.push([i, "書き終わらない"]); const name = await p.evaluate(() => Keep.cur.name); if(!name) continue; await srv.kill(); await close(app);
+        const file = path.join(srv.docs, name + ".shahon"); big = Math.max(big, fs.statSync(file).size); if(rnd() < .4){ fs.appendFileSync(file, '{"k":"op","n":99999,"set":[["1",3,"","途中で切'); stat.途中で切れた行++; }
+        srv = await serve(srv.dir); await start(name); await settle(); const m = await look(); stat.開き直し++; if(m.st !== l.st) bad.push([i, "開き直し", near(m.st, l.st)]);
+        if(m.back.length < Math.min(l.back.length, 60)) bad.push([i, "戻れる手が減った " + l.back.length + "→" + m.back.length]); const n = Math.min(l.back.length, m.back.length), tail = b => b.slice(b.length - n).join(); if(tail(l.back) !== tail(m.back) || l.fwd.join() !== m.fwd.join()) bad.push([i, "開き直したら、手の番号が変わった", [l.back.length, m.back.length, l.fwd.length, m.fwd.length].join("／")]);
+        /* ファイルには、画面が覚えている 300 手より古い手も残っている。開き直すと、その分だけ戻れる手が増えることがある */
+        cur = l; if(m.back.length > n){ const k = m.back.length - n; seen.set(m.back[k - 1], root); root = null; stat.戻ってきた手 += k; } else dropOld(m);
+        cur = m; keep(m);
+      }
     }catch(e){ bad.push([i, "例外", String(e.message).slice(0, 300)]); }
     if(app.errs.length){ bad.push([i, "頁のエラー", app.errs.splice(0).slice(0, 3).join(" / ")]); }
   }
-  let n = 0; while(bad.length < 8 && await p.evaluate(() => Hist.canUndo())){ await p.evaluate(() => Hist.undo()); at--; n++; const l = await look(); if(hist[at] && l.st !== hist[at]) bad.push(["全部戻す", at, near(l.st, hist[at])]); } stat.全部戻す = n; n = 0; while(bad.length < 8 && await p.evaluate(() => Hist.canRedo())){ await p.evaluate(() => Hist.redo()); at++; n++; const l = await look(); if(hist[at] && l.st !== hist[at]) bad.push(["全部やり直す", at, near(l.st, hist[at])]); } stat.全部やり直す = n;
+  const count = async back => { let n = 0; while(bad.length < 8 && await step(back, back ? "全部戻す" : "全部やり直す")) n++; return n; }; stat.全部戻す = await count(true); stat.全部やり直す = await count(false);
   await close(app); srv.clean(); if(!browser) await br.close(); return { stat, kinds, bad, KB: Math.round(big / 1024), 秒: Math.round((Date.now() - T0) / 1000) };
 }
 module.exports = { fuzz };

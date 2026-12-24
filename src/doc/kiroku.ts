@@ -85,11 +85,11 @@ export function diff(old: Sugata, now: { order: Record<Reg, string[]>; htmlOf(r:
 }
 
 /* ---------- ファイルを読む・まとめ直す ---------- */
-export interface Yomi { ok: boolean; /** 壊れていた行（0 から）。-1 なら壊れていない */ bad: number; lines: number; last: number; now: Sugata; ops: Op[]; pos: number; imgs: Map<string, string>; rest: Line[]; form: number; why: string; }
+export interface Yomi { ok: boolean; /** 壊れていた行（0 から）。-1 なら壊れていない */ bad: number; lines: number; last: number; /** 最後の行の文 */ tail: string; now: Sugata; ops: Op[]; pos: number; imgs: Map<string, string>; rest: Line[]; form: number; why: string; }
 /** 原稿の文を読んで、いまの姿と、戻れる手の列を作る。途中の行が壊れていたら、そこまでの姿を返す */
 export function yomu(text: string): Yomi {
   const ls = text.split("\n"); if(ls[ls.length - 1] === "") ls.pop();
-  const out: Yomi = { ok: false, bad: -1, lines: ls.length, last: 0, now: new Sugata(), ops: [], pos: 0, imgs: new Map(), rest: [], form: 0, why: "" }; let had = false;
+  const out: Yomi = { ok: false, bad: -1, lines: ls.length, last: 0, tail: "", now: new Sugata(), ops: [], pos: 0, imgs: new Map(), rest: [], form: 0, why: "" }; let had = false;
   for(let i = 0; i < ls.length; i++){
     try{
       const j = JSON.parse(ls[i]!) as Line;
@@ -100,7 +100,7 @@ export function yomu(text: string): Yomi {
       else if(j.k === "undo"){ for(let c = (j as { c?: number }).c || 1; c > 0; c--) out.now.apply(out.ops[--out.pos]!, -1); }
       else if(j.k === "redo"){ for(let c = (j as { c?: number }).c || 1; c > 0; c--) out.now.apply(out.ops[out.pos++]!, 1); }
       else out.rest.push(j);
-      out.last = Math.max(out.last, Number(j.n) || 0);
+      out.last = Math.max(out.last, Number(j.n) || 0); out.tail = ls[i]!;
     }catch(e){ out.bad = i; out.why = String((e as Error).message || e); return out; }
   }
   out.ok = had; if(!had) out.why = "中身がありません"; return out;

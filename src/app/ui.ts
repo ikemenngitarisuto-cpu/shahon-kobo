@@ -105,8 +105,9 @@ export const Cmd = (() => {
     keptInfo: () => keptInfo(), menu: (b?: El) => menu(b || q("#menuBtn"))
   };
   function keptInfo(){
-    const c = Keep.cur, s = Keep.state, link = Ura.on, again = el("button", { class: "mbtn", text: "もう一度送る", onclick: () => { UI.closeSheet(); void c.flush(); } });
-    UI.sheet(el("div", { style: { width: "560px" } }, el("h4", { text: s === "bad" ? "まだファイルに残せていません" : !link ? "この開き方では残りません" : c.doc ? "書いた分は、もう残っています" : "まだファイルはありません" }),
+    const c = Keep.cur, s = Keep.state, link = Ura.on, off = s === "bad" && (Ura.down || c.off), again = el("button", { class: "mbtn", text: "もう一度送る", onclick: () => { UI.closeSheet(); void c.flush(); } });
+    UI.sheet(el("div", { style: { width: "560px" } }, el("h4", { text: s === "bad" ? (c.rows.length ? "まだファイルに残せていません" : "いまは、書いても残せない状態です") : !link ? "この開き方では残りません" : c.doc ? "書いた分は、もう残っています" : "まだファイルはありません" }),
+      off ? el("p", {}, "原稿を残す黒い窓が、閉じたか止まっているようです。", el("b", { text: "写本工房のフォルダの 起動.bat を、もう一度開いてください。" }), "この窓が自動でつなぎ直し、ここまでに書いた分も残ります。それまで、この窓は閉じないでください。") :
       el("p", { text: s === "bad" ? "書いた分は、この窓の中にためてあります。届くまで何度も送り直しています。（" + (c.why || "裏方が応答しません") + "）" : !link ? "HTML をじかに開くと、ファイルに書き足せません。起動.bat か、デスクトップのアイコンから開いてください。" : c.doc ? "1 手ごとに書き足しているので、いつ閉じてもかまいません。閉じて開き直しても、Ctrl+Z で前の 300 手まで戻れます。" : "何か書くと、その時に原稿のファイルができます。" }),
       c.place ? el("p", { class: "phint", text: "置き場所：" + c.place }) : null,
       el("div", { class: "foot" }, s === "bad" ? el("button", { class: "mbtn", text: "文章だけ写しておく", onclick: () => { void navigator.clipboard.writeText((TextIO as any).fromFlow()).then(() => UI.toast("本文をクリップボードに写しました。メモ帳などへ貼っておけます")); } }) : null, s === "bad" ? again : null,

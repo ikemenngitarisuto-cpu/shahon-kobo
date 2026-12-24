@@ -36,6 +36,29 @@ module.exports = [
     // 同じ番号で立て直す（ブラウザの中に置いた分は、同じアドレスでないと見えない）
     await p.close(); srv = app.srv = await serve(srv.dir, srv.port); const a = await openApp({ browser: br, server: srv }); await until(() => now(srv).includes("ochita"), 4000); t.ok(now(srv).includes("ochita"), "書き足された"); await close(a);
   } },
+  { name: "黒い窓（裏方）だけが閉じても、もう一度起動すれば、同じ窓のまま続きから書ける", server: true, allowErrors: true, run: async (app, t) => {
+    const { p } = app; let srv = app.srv; await type(p, "mae"); await settle(p); const f = docs(srv)[0]; await srv.kill(); await until(async () => /残せない状態/.test(await kept(p)), 6000); t.ok(/残せない状態/.test(await kept(p)), "打つ前から分かる：" + await kept(p)); t.ok(await p.evaluate(() => /起動\.bat をもう一度/.test(document.querySelector("#toast, .toast")?.textContent || document.body.innerText)), "どうすればよいかが出る");
+    await type(p, " aida"); await until(async () => /残せていません/.test(await kept(p)), 5000); t.ok(/残せていません/.test(await kept(p)), await kept(p)); await p.evaluate(() => { void Cmd.run("keptInfo"); }); t.ok(/起動\.bat を、もう一度開いてください/.test(await sheet(p)), "案内"); await p.evaluate(() => UI.closeSheet());
+    srv = app.srv = await serve(srv.dir, srv.port); await until(async () => /残しました/.test(await kept(p)), 9000); t.ok(/残しました/.test(await kept(p)), await kept(p)); t.eq(docs(srv), [f], "原稿は 1 つのまま"); t.ok(now(srv).endsWith("mae aida"), "止まっていた間の分も残る"); t.eq(await p.evaluate(() => Ura.down), false, "つながっている");
+    await type(p, " ato"); await settle(p); t.ok(now(srv).endsWith("mae aida ato"), "続きも残る"); const n = read(srv, f).trim().split("\n").map(l => JSON.parse(l).n); t.eq(n, n.map((_, i) => n[0] + i), "行の番号が続いている");
+    for(let i = 0; i < 3; i++) await p.evaluate(() => Hist.undo()); await settle(p); t.ok(!(await text(p)).includes("mae"), "止まる前の手まで戻せる"); for(let i = 0; i < 3; i++) await p.evaluate(() => Hist.redo()); await settle(p); t.ok(now(srv).endsWith("mae aida ato"), "やり直せる");
+    const g = path.join(srv.dir, "渡す.txt"); fs.writeFileSync(g, "落とした文"); await srv.ask({ push: [g] }); await until(async () => /渡す|落とした/.test(await sheet(p) + await text(p)), 5000); t.ok(/渡す|落とした/.test(await sheet(p) + await text(p)), "起動.bat へ落としたファイルも、この窓に届く");
+  } },
+  { name: "つなぎ直すまでの間に、ほかの所で書き換わっていた原稿は、上書きせずに聞く", server: true, allowErrors: true, run: async (app, t) => {
+    const { p } = app; let srv = app.srv; await type(p, "mae"); await settle(p); const f = docs(srv)[0]; await srv.kill(); await type(p, " kochira"); await sleep(400); const n = Math.max(...read(srv, f).trim().split("\n").map(l => JSON.parse(l).n)); fs.appendFileSync(path.join(srv.docs, f), JSON.stringify({ k: "memo", n: n + 1, t: "よそ" }) + "\n"); const was = read(srv, f);
+    srv = app.srv = await serve(srv.dir, srv.port); await until(async () => /どちらを使うか/.test(await sheet(p)), 9000); t.ok(/どちらを使うか/.test(await sheet(p)), "聞く"); t.eq(read(srv, f), was, "上書きしていない"); await press(p, "この窓の分を、別の原稿として残す"); await until(() => docs(srv).length === 2); t.ok(now(srv).endsWith("mae kochira"), "この窓の分も残る");
+  } },
+  { name: "残せないまま窓を閉じようとすると、閉じてよいか聞く", server: true, allowErrors: true, run: async (app, t) => {
+    const { p, srv } = app; await type(p, "mae"); await settle(p); await srv.kill(); await type(p, " nokoranai"); await until(async () => /残せていません/.test(await kept(p)), 7000); await p.mouse.click(700, 500); p.close({ runBeforeUnload: true }).catch(() => {}); await until(() => app.dialogs.length, 4000); t.eq(app.dialogs[0], "beforeunload", "聞く");
+  } },
+  { name: "窓の中に置いておいた分を拾い直すとき、行を取りこぼさない。別の続きがあれば、別の原稿にする", server: true, run: async (app, t) => {
+    const { p, br, srv } = app; for(const s of ["ichi", " ni", " san", " yon"]){ await type(p, s); await settle(p); } const f = docs(srv)[0], name = f.replace(".shahon", ""), L = read(srv, f).trimEnd().split("\n"), num = l => JSON.parse(l).n, file = path.join(srv.docs, f), put = l => fs.writeFileSync(file, l.join("\n") + "\n"), k = L.length;
+    const again = async (from, prev, mine) => { const q = await openApp({ browser: br, server: srv, beforeLoad: q => q.evaluateOnNewDocument(() => { window.__noKami = true; }) }); await q.p.evaluate(r => IDB.set("nokori", r), { name, from: num(from), prev, text: mine.join("\n") + "\n" }); await q.p.evaluate(() => { window.__r = Keep.recover(); return window.__r; }); const r = await q.p.evaluate(() => window.__r), left = await q.p.evaluate(() => IDB.get("nokori")); await close(q); return [r, left]; };
+    put(L.slice(0, k - 1)); let [r, left] = await again(L[k - 2], L[k - 3], L.slice(k - 2)); t.eq([r, left ?? null], [name, null], "途中まで書けていた"); t.eq(read(srv, f), L.join("\n") + "\n", "足りない行だけが足される");
+    [r, left] = await again(L[k - 2], L[k - 3], L.slice(k - 2)); t.eq([r, left ?? null], ["", null], "全部書けていたら、何もしない"); t.eq(read(srv, f), L.join("\n") + "\n", "同じまま");
+    const X = JSON.stringify({ k: "memo", n: num(L[k - 2]), t: "別の続き" }); put([...L.slice(0, k - 2), X]); [r, left] = await again(L[k - 2], L[k - 3], L.slice(k - 2)); t.ok(/残せなかった続き/.test(r) && !left, "別の原稿：" + r); t.ok(read(srv, f).endsWith(X + "\n"), "元の原稿は、そのまま"); t.ok(plain(path.join(srv.docs, r + ".shahon")).endsWith("ichi ni san yon"), "置いてあった分も残る");
+    put(L.slice(0, k - 3)); [r, left] = await again(L[k - 2], L[k - 3], L.slice(k - 2)); t.ok(r === "" && left, "間が抜けているときは、捨てずに置いたまま");
+  } },
   { name: "名前を付ける・変える。同じ名前があれば断る", server: true, run: async ({ p, srv }, t) => {
     const put = async s => { await p.evaluate(() => { const i = document.querySelector("#docName"); i.focus(); i.select(); }); await p.keyboard.type(s); await p.keyboard.press("Enter"); await sleep(500); };
     await type(p, "a"); await settle(p); await put("灰の書"); t.eq(docs(srv), ["灰の書.shahon"], "ファイルの名前も変わる"); await type(p, "tsuzuki"); await settle(p); t.ok(now(srv).includes("tsuzuki"), "そのまま書き続ける");

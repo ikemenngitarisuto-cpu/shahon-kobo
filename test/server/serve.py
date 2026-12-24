@@ -34,6 +34,7 @@ if __name__ == "__main__":
         (tmp / "挿絵").mkdir()
     m.CFG["watch_dirs"] = [str(tmp / "挿絵")]
     srv, port = m.start_server(int(sys.argv[2]) if len(sys.argv) > 2 else 0)
+    m.put_lock(port)
     print(json.dumps({"url": f"http://127.0.0.1:{port}/#t={m.TOKEN}", "dir": str(tmp), "token": m.TOKEN, "port": port}), flush=True)
     for line in sys.stdin:
         cmd = json.loads(line)
