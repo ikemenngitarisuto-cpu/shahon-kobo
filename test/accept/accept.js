@@ -1,5 +1,5 @@
 // 合格条件 14 項目（仕様書「合格条件 v5」）。番号ごとに 1 つずつ。
-//   4（109 種の見た目）は要平さんの目で決めるので、ここでは「109 種とも崩れずに描ける」ことだけを見る
+//   4（109 種の見た目）は使う人の目で決めるので、ここでは「109 種とも崩れずに描ける」ことだけを見る
 //   6・7・8 の細かい場合分けは test/ui/keep.js と test/fuzz.js、裏方の守りは test/server/test_server.py
 "use strict";
 const fs = require("fs"), path = require("path"); const { openApp, close, sleep, ROOT } = require("../lib/browser"), { plain } = require("../lib/kiroku");
@@ -26,7 +26,7 @@ module.exports = [
     for(const f of fs.readdirSync(FIX).filter(f => f.endsWith(".json"))){ const d = JSON.parse(fs.readFileSync(path.join(FIX, f), "utf8")), go = async p => { await p.evaluate(async d => { IO.load(d, { name: "x" }); await new Promise(r => setTimeout(r, 250)); Book.layoutNow(); }, d); return p.evaluate(places); }; const a = await go(old.p), b = await go(app.p); t.eq(b.n, a.n, f + "：丁の数"); t.eq(b.L.map(x => [x[0], x[3]]), a.L.map(x => [x[0], x[3]]), f + "：行の頭の字"); let dx = 0; a.L.forEach((x, i) => { dx = Math.max(dx, Math.abs(x[1] - b.L[i][1])); }); t.ok(dx <= .6, f + "：横の位置のずれ " + dx); lines += a.L.length; const dy = Math.max(0, ...a.L.map((x, i) => Math.abs(x[2] - b.L[i][2]))); if(dy > .6) t.log(f + "：縦に最大 " + dy.toFixed(1) + "px 動いた（傍点で広がっていた行が、詰まったため）"); }
     await close(old); t.ok(lines > 100, "比べた行 " + lines);
   } },
-  { name: "4　109 種とも、崩れずに組める（見た目の合否は要平さんの目で）", run: async ({ p }, t) => {
+  { name: "4　109 種とも、崩れずに組める（見た目の合否は使う人の目で）", run: async ({ p }, t) => {
     const r = await p.evaluate(async () => { const bad = []; for(const th of THEMES){ IO.newDoc(); Gallery.apply(th.id, true, "", 1); Book.flow.innerHTML = SAMPLE_HTML; Edit.normalizeFlow(); Book.layoutNow(); const M = Book.insetsFor(S), fr = Book.flow.getBoundingClientRect(), z = Book.z; for(const e of Book.flow.children){ for(const q of e.getClientRects()){ const x = (q.left - fr.left) / z, xr = (q.right - fr.left) / z; if(x < -2 || xr > S.w - 2 * M.mx + 2){ bad.push(th.id); break; } } } if(Book.n > 2) bad.push(th.id + "：" + Book.n + "丁"); } return { n: THEMES.length, bad: [...new Set(bad)] }; }); t.eq(r.n, 109); t.eq(r.bad, [], "はみ出す装丁");
   } },
   { name: "5　画面で見た紙と、書き出した絵が同じ", kami: true, opt: { w: 1100, h: 1000 }, run: async ({ p }, t) => {
